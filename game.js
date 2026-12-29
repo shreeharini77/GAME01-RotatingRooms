@@ -1248,7 +1248,7 @@
     }
     if (key === "q") rotateRoom(-1);
     else if (key === "e") rotateRoom(1);
-    else if (key === "r") loadLevel(levelIndex, GameState.PLAYING);
+    else if (key === "r") restartCurrentLevel();
     else if (key === " " || key === "enter") rotateSelectedTile(1);
     else if (key === "arrowup" || key === "w") {
       moveCursor(0, -1);
@@ -1265,9 +1265,39 @@
     }
   }
 
+  function restartCurrentLevel() {
+    orbState = {
+      active: false,
+      points: [],
+      segmentIndex: 0,
+      segmentT: 0,
+      speed: 3.4,
+      trail: []
+    };
+    particles = [];
+    drones = [];
+    occupiedTileKeys = new Set();
+    screenShakeTime = 0;
+    screenShakeMagnitude = 0;
+    rotations = 0;
+    elapsedSeconds = 0;
+    if (levelIndex === 0) {
+      loadLevel01();
+      setState(GameState.PLAYING);
+    } else if (levelIndex === 1) {
+      loadLevel02();
+      setState(GameState.PLAYING);
+    } else if (levelIndex === 2) {
+      loadLevel03();
+      setState(GameState.PLAYING);
+    } else {
+      loadLevel(levelIndex, GameState.PLAYING);
+    }
+  }
+
   btnRotLeft.addEventListener("click", () => rotateRoom(-1));
   btnRotRight.addEventListener("click", () => rotateRoom(1));
-  btnReset.addEventListener("click", () => loadLevel(levelIndex, GameState.PLAYING));
+  btnReset.addEventListener("click", () => restartCurrentLevel());
   window.addEventListener("keydown", handleKeyDown);
 
   function drawStar(cx, cy, outerR, innerR) {
