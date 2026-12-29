@@ -62,6 +62,82 @@
   }
 
   let particles = [];
+  let screenShakeTime = 0;
+  let screenShakeMagnitude = 0;
+
+  // Ambient floating dust motes
+  const dustMotes = Array.from({ length: 28 }, () => ({
+    x: Math.random() * CANVAS_SIZE,
+    y: Math.random() * CANVAS_SIZE,
+    r: 1.2 + Math.random() * 2.2,
+    vx: (Math.random() - 0.5) * 10,
+    vy: -6 - Math.random() * 10,
+    alpha: 0.15 + Math.random() * 0.25
+  }));
+
+  function triggerScreenShake(duration = 0.22, magnitude = 7) {
+    screenShakeTime = Math.max(screenShakeTime, duration);
+    screenShakeMagnitude = Math.max(screenShakeMagnitude, magnitude);
+  }
+
+  function spawnAlignmentSparks(cx, cy) {
+    for (let i = 0; i < 14; i++) {
+      const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
+      const speed = 70 + Math.random() * 110;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 2 + Math.random() * 2.5,
+        color: i % 2 === 0 ? "#22d3ee" : "#fde047",
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.2
+      });
+    }
+  }
+
+  function spawnVictoryConfetti() {
+    const colors = ["#38bdf8", "#34d399", "#facc15", "#f472b6", "#a78bfa", "#fb923c"];
+    for (let i = 0; i < 80; i++) {
+      particles.push({
+        x: CANVAS_SIZE * 0.2 + Math.random() * CANVAS_SIZE * 0.6,
+        y: CANVAS_SIZE * 0.15 + Math.random() * 80,
+        vx: (Math.random() - 0.5) * 260,
+        vy: -120 - Math.random() * 180,
+        r: 4 + Math.random() * 4,
+        color: colors[i % colors.length],
+        gravity: 320,
+        confetti: true,
+        life: 0,
+        maxLife: 1.4 + Math.random() * 0.9
+      });
+    }
+  }
+
+  function updateDustMotes(dt) {
+    for (const m of dustMotes) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.y < -8) {
+        m.y = CANVAS_SIZE + 8;
+        m.x = Math.random() * CANVAS_SIZE;
+      }
+      if (m.x < -8) m.x = CANVAS_SIZE + 8;
+      if (m.x > CANVAS_SIZE + 8) m.x = -8;
+    }
+  }
+
+  function drawDustMotes() {
+    ctx.save();
+    for (const m of dustMotes) {
+      ctx.fillStyle = `rgba(226, 232, 240, ${m.alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   function spawnGoldenDust(tile) {
     const x = tile.col * TILE_SIZE;
@@ -265,8 +341,13 @@
 
     const nextOccupied = computeOccupiedTiles();
     if (!setsEqual(nextOccupied, occupiedTileKeys)) {
+      const hadActivePath = energyResult.visited.size > 1;
       occupiedTileKeys = nextOccupied;
       findConnectedPathBFS();
+      if (hadActivePath && !energyResult.reachedExit) {
+        SoundFX.warning();
+        triggerScreenShake(0.2, 6);
+      }
     }
   }
 
@@ -429,8 +510,9 @@
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      if (p.gravity) p.vy += p.gravity * dt;
       p.vx *= 0.92;
-      p.vy *= 0.92;
+      p.vy *= p.confetti ? 0.985 : 0.92;
     }
   }
 
@@ -439,10 +521,15 @@
     ctx.save();
     for (const p of particles) {
       const alpha = Math.max(0, 1 - p.life / p.maxLife);
-      ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color || "#fbbf24";
+      if (p.confetti) {
+        ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r * 0.65);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -913,8 +1000,10 @@
     if (state !== nextState) {
       if (nextState === GameState.LEVEL_COMPLETE || nextState === GameState.VICTORY) {
         SoundFX.victory();
+        spawnVictoryConfetti();
       } else if (nextState === GameState.GAME_OVER) {
         SoundFX.fail();
+        triggerScreenShake(0.28, 9);
       }
     }
     state = nextState;
@@ -1316,6 +1405,11 @@
     ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
     ctx.save();
+    if (screenShakeTime > 0) {
+      const sx = (Math.random() - 0.5) * 2 * screenShakeMagnitude;
+      const sy = (Math.random() - 0.5) * 2 * screenShakeMagnitude;
+      ctx.translate(sx, sy);
+    }
     ctx.translate(CANVAS_SIZE / 2, CANVAS_SIZE / 2);
     ctx.rotate(currentAngle);
     ctx.translate(-CANVAS_SIZE / 2, -CANVAS_SIZE / 2);
@@ -1373,6 +1467,7 @@
 
     ctx.restore();
 
+    drawDustMotes();
     drawEnergyFlow();
     drawDrones();
     drawOrb();
@@ -1448,7 +1543,11 @@
       }
     }
 
+    if (screenShakeTime > 0) {
+      screenShakeTime = Math.max(0, screenShakeTime - dt);
+    }
     energyPulseTime += dt;
+    updateDustMotes(dt);
     updateDrones(dt);
     updateOrb(dt);
     updateParticles(dt);
