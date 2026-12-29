@@ -5,6 +5,20 @@
   const GRID_SIZE = 9;
   const TILE_SIZE = CANVAS_SIZE / GRID_SIZE;
 
+  const TARGET_FPS = 60;
+  const FRAME_DURATION = 1000 / TARGET_FPS; // ms per frame (~16.67ms)
+  const MAX_DT = 0.05; // clamp delta time to 50ms max
+
+  const LEVEL_TIME_LIMIT = 60; // seconds per level before GAME_OVER
+
+  const GameState = Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY"
+  });
+
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
 
@@ -43,6 +57,7 @@
     ]
   ];
 
+  let state = GameState.MENU;
   let levelIndex = 0;
   let grid = [];
   let player = { x: 1, y: 1 };
@@ -52,14 +67,19 @@
   let goal = { x: 7, y: 7 };
   let rotations = 0;
   let elapsedSeconds = 0;
-  let won = false;
+  let remainingSeconds = LEVEL_TIME_LIMIT;
 
   // Smooth room rotation state (radians)
   let targetAngle = 0;
   let currentAngle = 0;
   let orientation = 0; // 0, 1, 2, 3 (90 deg steps clockwise)
 
-  function loadLevel(index) {
+  function setState(nextState) {
+    state = nextState;
+    updateHud();
+  }
+
+  function loadLevel(index, nextState = GameState.PLAYING) {
     levelIndex = index % LEVELS.length;
     const raw = LEVELS[levelIndex];
     grid = [];
@@ -67,7 +87,7 @@
     collectedStars = 0;
     rotations = 0;
     elapsedSeconds = 0;
-    won = false;
+    remainingSeconds = LEVEL_TIME_LIMIT;
     targetAngle = 0;
     currentAngle = 0;
     orientation = 0;
@@ -88,21 +108,22 @@
       grid.push(row);
     }
     totalStars = stars.length;
-    updateHud();
+    setState(nextState);
   }
 
   function updateHud() {
     hudLevel.textContent = String(levelIndex + 1);
     hudRotations.textContent = String(rotations);
     hudStars.textContent = `${collectedStars}/${totalStars}`;
-    const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
-    const secs = String(Math.floor(elapsedSeconds % 60)).padStart(2, "0");
+    const displayTime = Math.max(0, remainingSeconds);
+    const mins = String(Math.floor(displayTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(displayTime % 60)).padStart(2, "0");
     hudTime.textContent = `${mins}:${secs}`;
   }
 
   function rotateRoom(dir) {
     // dir: -1 = counter-clockwise (Q), +1 = clockwise (E)
-    if (won) return;
+    if (state !== GameState.PLAYING) return;
     orientation = (orientation + dir + 4) % 4;
     targetAngle += dir * (Math.PI / 2);
     rotations += 1;
@@ -123,7 +144,7 @@
   }
 
   function tryMove(screenDx, screenDy) {
-    if (won) return;
+    if (state !== GameState.PLAYING) return;
     const { dx, dy } = screenDirToGridDir(screenDx, screenDy);
     const nx = player.x + dx;
     const ny = player.y + dy;
@@ -142,7 +163,11 @@
     }
 
     if (player.x === goal.x && player.y === goal.y && collectedStars === totalStars) {
-      won = true;
+      if (levelIndex + 1 < LEVELS.length) {
+        setState(GameState.LEVEL_COMPLETE);
+      } else {
+        setState(GameState.VICTORY);
+      }
     }
 
     updateHud();
@@ -154,19 +179,38 @@
       e.preventDefault();
     }
 
+    if (state === GameState.MENU) {
+      if (key === "enter" || key === " ") setState(GameState.PLAYING);
+      return;
+    }
+
+    if (state === GameState.LEVEL_COMPLETE) {
+      if (key === "enter" || key === " ") loadLevel(levelIndex + 1, GameState.PLAYING);
+      return;
+    }
+
+    if (state === GameState.GAME_OVER) {
+      if (key === "enter" || key === " " || key === "r") loadLevel(levelIndex, GameState.PLAYING);
+      return;
+    }
+
+    if (state === GameState.VICTORY) {
+      if (key === "enter" || key === " " || key === "r") loadLevel(0, GameState.PLAYING);
+      return;
+    }
+
     if (key === "q") rotateRoom(-1);
     else if (key === "e") rotateRoom(1);
-    else if (key === "r") loadLevel(levelIndex);
+    else if (key === "r") loadLevel(levelIndex, GameState.PLAYING);
     else if (key === "arrowup" || key === "w") tryMove(0, -1);
     else if (key === "arrowdown" || key === "s") tryMove(0, 1);
     else if (key === "arrowleft" || key === "a") tryMove(-1, 0);
     else if (key === "arrowright" || key === "d") tryMove(1, 0);
-    else if (key === "enter" && won) loadLevel(levelIndex + 1);
   }
 
   btnRotLeft.addEventListener("click", () => rotateRoom(-1));
   btnRotRight.addEventListener("click", () => rotateRoom(1));
-  btnReset.addEventListener("click", () => loadLevel(levelIndex));
+  btnReset.addEventListener("click", () => loadLevel(levelIndex, GameState.PLAYING));
   window.addEventListener("keydown", handleKeyDown);
 
   function drawStar(cx, cy, outerR, innerR) {
@@ -248,31 +292,43 @@
 
     ctx.restore();
 
-    // Win overlay
-    if (won) {
-      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-      ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-
-      ctx.fillStyle = "#f1f5f9";
-      ctx.textAlign = "center";
-      ctx.font = "800 54px system-ui, -apple-system, sans-serif";
-      ctx.fillText("ROOM CLEARED", CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 20);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Press Enter for next level", CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 34);
+    // State overlays
+    if (state === GameState.MENU) {
+      drawOverlay("ROTATING ROOMS", "Press Enter or Space to start", "#38bdf8");
+    } else if (state === GameState.LEVEL_COMPLETE) {
+      drawOverlay("LEVEL COMPLETE", "Press Enter for next level", "#10b981");
+    } else if (state === GameState.GAME_OVER) {
+      drawOverlay("GAME OVER", "Time's up! Press Enter or R to retry", "#ef4444");
+    } else if (state === GameState.VICTORY) {
+      drawOverlay("VICTORY", "All rooms cleared! Press Enter to play again", "#facc15");
     }
   }
 
-  let lastTime = performance.now();
+  function drawOverlay(title, subtitle, accentColor) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+    ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = accentColor;
+    ctx.font = "800 58px system-ui, -apple-system, sans-serif";
+    ctx.fillText(title, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 20);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText(subtitle, CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 34);
+  }
+
+  let lastFrameTime = performance.now();
   let hudTick = 0;
 
-  function loop(now) {
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
-    lastTime = now;
-
-    if (!won) {
+  function update(dt) {
+    if (state === GameState.PLAYING) {
       elapsedSeconds += dt;
+      remainingSeconds = Math.max(0, remainingSeconds - dt);
+      if (remainingSeconds <= 0) {
+        setState(GameState.GAME_OVER);
+      }
+
       hudTick += dt;
       if (hudTick >= 0.25) {
         hudTick = 0;
@@ -284,11 +340,22 @@
     const diff = targetAngle - currentAngle;
     currentAngle += diff * Math.min(1, dt * 12);
     if (Math.abs(diff) < 0.001) currentAngle = targetAngle;
-
-    render();
-    requestAnimationFrame(loop);
   }
 
-  loadLevel(0);
+  function loop(now) {
+    requestAnimationFrame(loop);
+
+    const frameElapsed = now - lastFrameTime;
+    if (frameElapsed < FRAME_DURATION) return;
+
+    // Preserve frame cadence and clamp delta time to prevent large simulation jumps
+    lastFrameTime = now - (frameElapsed % FRAME_DURATION);
+    const dt = Math.min(frameElapsed / 1000, MAX_DT);
+
+    update(dt);
+    render();
+  }
+
+  loadLevel(0, GameState.MENU);
   requestAnimationFrame(loop);
 })();
