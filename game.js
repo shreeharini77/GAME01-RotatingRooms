@@ -142,6 +142,7 @@
       const endPt = orbState.points[orbState.points.length - 1];
       orbState.trail.push(endPt);
       orbState.active = false;
+      score += calculateLevelBonus();
       if (levelIndex + 1 < 3) {
         setState(GameState.LEVEL_COMPLETE);
       } else {
@@ -480,8 +481,8 @@
 
   const hudLevel = document.getElementById("hud-level");
   const hudRotations = document.getElementById("hud-rotations");
-  const hudStars = document.getElementById("hud-stars");
   const hudTime = document.getElementById("hud-time");
+  const hudScore = document.getElementById("hud-score");
   const btnRotLeft = document.getElementById("btn-rot-left");
   const btnRotRight = document.getElementById("btn-rot-right");
   const btnReset = document.getElementById("btn-reset");
@@ -870,14 +871,32 @@
     setState(nextState);
   }
 
+  let score = 0;
+
+  function calculateLevelBonus() {
+    const timeBonus = Number.isFinite(remainingSeconds) ? Math.floor(Math.max(0, remainingSeconds) * 10) : 200;
+    const moveBonus = Math.max(0, 300 - rotations * 15);
+    return 500 + timeBonus + moveBonus;
+  }
+
   function updateHud() {
-    hudLevel.textContent = String(levelIndex + 1);
+    hudLevel.textContent = `${levelIndex + 1}/3`;
     hudRotations.textContent = String(rotations);
-    hudStars.textContent = `${collectedStars}/${totalStars}`;
-    const displayTime = Math.max(0, remainingSeconds);
-    const mins = String(Math.floor(displayTime / 60)).padStart(2, "0");
-    const secs = String(Math.floor(displayTime % 60)).padStart(2, "0");
-    hudTime.textContent = `${mins}:${secs}`;
+    if (hudScore) hudScore.textContent = String(score);
+
+    hudTime.classList.remove("timer-warning", "timer-training");
+    if (levelIndex === 0 || !Number.isFinite(remainingSeconds)) {
+      hudTime.textContent = "TRAINING";
+      hudTime.classList.add("timer-training");
+    } else {
+      const displayTime = Math.max(0, remainingSeconds);
+      const mins = String(Math.floor(displayTime / 60)).padStart(2, "0");
+      const secs = String(Math.floor(displayTime % 60)).padStart(2, "0");
+      hudTime.textContent = `${mins}:${secs}`;
+      if (displayTime < 15) {
+        hudTime.classList.add("timer-warning");
+      }
+    }
   }
 
   function rotateRoom(dir) {

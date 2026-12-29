@@ -87,6 +87,15 @@ body {
   color: var(--text-primary);
 }
 
+.stat-value.timer-warning {
+  color: #f59e0b;
+}
+
+.stat-value.timer-training {
+  color: #38bdf8;
+  letter-spacing: 0.06em;
+}
+
 .hud-controls button {
   background-color: #0f172a;
   color: var(--text-primary);
