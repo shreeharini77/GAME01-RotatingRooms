@@ -90,6 +90,108 @@
     }
   }
 
+  const DIRS = [
+    { key: "top", opp: "bottom", dr: -1, dc: 0 },
+    { key: "right", opp: "left", dr: 0, dc: 1 },
+    { key: "bottom", opp: "top", dr: 1, dc: 0 },
+    { key: "left", opp: "right", dr: 0, dc: -1 }
+  ];
+
+  let energyResult = { visited: new Set(), reachedExit: false, pathEdges: [] };
+  let energyPulseTime = 0;
+
+  function findConnectedPathBFS() {
+    const visited = new Set();
+    const pathEdges = [];
+    let startTile = null;
+
+    for (let r = 0; r < tileGrid.length; r++) {
+      for (let c = 0; c < tileGrid[r].length; c++) {
+        if (tileGrid[r][c].type === TileType.ENTRANCE) {
+          startTile = tileGrid[r][c];
+          break;
+        }
+      }
+      if (startTile) break;
+    }
+
+    if (!startTile) {
+      energyResult = { visited, reachedExit: false, pathEdges };
+      return energyResult;
+    }
+
+    const queue = [startTile];
+    visited.add(`${startTile.row},${startTile.col}`);
+    let reachedExit = false;
+
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      if (curr.type === TileType.EXIT) {
+        reachedExit = true;
+      }
+
+      for (const d of DIRS) {
+        if (!curr.doorways[d.key]) continue;
+        const nr = curr.row + d.dr;
+        const nc = curr.col + d.dc;
+        const neighbor = tileGrid[nr]?.[nc];
+        if (!neighbor || !neighbor.doorways[d.opp]) continue;
+
+        pathEdges.push({ from: curr, to: neighbor });
+
+        const nKey = `${nr},${nc}`;
+        if (!visited.has(nKey)) {
+          visited.add(nKey);
+          queue.push(neighbor);
+        }
+      }
+    }
+
+    energyResult = { visited, reachedExit, pathEdges };
+    return energyResult;
+  }
+
+  function drawEnergyFlow() {
+    if (!energyResult.visited.size) return;
+
+    const pulse = 0.55 + 0.45 * Math.sin(energyPulseTime * 5);
+    const color = energyResult.reachedExit ? "#10b981" : "#22d3ee";
+    const glowColor = energyResult.reachedExit ? "rgba(16, 185, 129, 0.85)" : "rgba(34, 211, 238, 0.85)";
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = color;
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = 14 + pulse * 10;
+    ctx.globalAlpha = 0.65 + pulse * 0.35;
+    ctx.lineWidth = Math.max(4, TILE_SIZE * 0.08);
+
+    // Draw pulsing edges between connected doorways
+    ctx.beginPath();
+    for (const edge of energyResult.pathEdges) {
+      const x1 = edge.from.col * TILE_SIZE + TILE_SIZE / 2;
+      const y1 = edge.from.row * TILE_SIZE + TILE_SIZE / 2;
+      const x2 = edge.to.col * TILE_SIZE + TILE_SIZE / 2;
+      const y2 = edge.to.row * TILE_SIZE + TILE_SIZE / 2;
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
+
+    // Draw glowing node cores inside connected rooms
+    ctx.fillStyle = color;
+    for (const key of energyResult.visited) {
+      const [r, c] = key.split(",").map(Number);
+      const cx = c * TILE_SIZE + TILE_SIZE / 2;
+      const cy = r * TILE_SIZE + TILE_SIZE / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(5, TILE_SIZE * (0.09 + pulse * 0.025)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   function updateParticles(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -367,6 +469,7 @@
     }
     selectedRow = player.y;
     selectedCol = player.x;
+    findConnectedPathBFS();
   }
 
   function handleKeyDown(e) {
@@ -635,6 +738,7 @@
 
     ctx.restore();
 
+    drawEnergyFlow();
     drawParticles();
 
     // State overlays
@@ -701,10 +805,12 @@
           tile.scale = 1;
           tile.isSpinning = false;
           spawnGoldenDust(tile);
+          findConnectedPathBFS();
         }
       }
     }
 
+    energyPulseTime += dt;
     updateParticles(dt);
   }
 
