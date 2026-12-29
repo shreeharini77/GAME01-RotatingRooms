@@ -97,8 +97,97 @@
     { key: "left", opp: "right", dr: 0, dc: -1 }
   ];
 
-  let energyResult = { visited: new Set(), reachedExit: false, pathEdges: [] };
+  let energyResult = { visited: new Set(), reachedExit: false, pathEdges: [], orderedPath: [] };
   let energyPulseTime = 0;
+
+  // Glowing orb glide state triggered when ENTRANCE connects to EXIT
+  let orbState = {
+    active: false,
+    points: [],
+    segmentIndex: 0,
+    segmentT: 0,
+    speed: 3.4, // tiles per second
+    trail: []
+  };
+
+  function getCellCenter(row, col) {
+    const rows = tileGrid.length || 1;
+    const cols = tileGrid[0]?.length || 1;
+    const cellW = CANVAS_SIZE / cols;
+    const cellH = CANVAS_SIZE / rows;
+    return { x: col * cellW + cellW / 2, y: row * cellH + cellH / 2 };
+  }
+
+  function startOrbSequence() {
+    if (orbState.active || state !== GameState.PLAYING) return;
+    if (!energyResult.reachedExit || energyResult.orderedPath.length < 2) return;
+
+    orbState.active = true;
+    orbState.points = energyResult.orderedPath.map((t) => getCellCenter(t.row, t.col));
+    orbState.segmentIndex = 0;
+    orbState.segmentT = 0;
+    orbState.trail = [orbState.points[0]];
+  }
+
+  function updateOrb(dt) {
+    if (!orbState.active) return;
+
+    orbState.segmentT += orbState.speed * dt;
+    while (orbState.segmentT >= 1 && orbState.segmentIndex < orbState.points.length - 1) {
+      orbState.segmentT -= 1;
+      orbState.segmentIndex += 1;
+    }
+
+    if (orbState.segmentIndex >= orbState.points.length - 1) {
+      const endPt = orbState.points[orbState.points.length - 1];
+      orbState.trail.push(endPt);
+      orbState.active = false;
+      if (levelIndex + 1 < 3) {
+        setState(GameState.LEVEL_COMPLETE);
+      } else {
+        setState(GameState.VICTORY);
+      }
+      return;
+    }
+
+    const a = orbState.points[orbState.segmentIndex];
+    const b = orbState.points[orbState.segmentIndex + 1];
+    const x = a.x + (b.x - a.x) * orbState.segmentT;
+    const y = a.y + (b.y - a.y) * orbState.segmentT;
+    orbState.trail.push({ x, y });
+    if (orbState.trail.length > 26) orbState.trail.shift();
+  }
+
+  function drawOrb() {
+    if (!orbState.trail.length || (!orbState.active && state === GameState.PLAYING)) return;
+
+    ctx.save();
+    // Glowing light trail
+    if (orbState.trail.length > 1) {
+      for (let i = 1; i < orbState.trail.length; i++) {
+        const p0 = orbState.trail[i - 1];
+        const p1 = orbState.trail[i];
+        const alpha = i / orbState.trail.length;
+        ctx.strokeStyle = `rgba(52, 211, 153, ${(alpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 4 + alpha * 14;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+    }
+
+    // Glowing orb head
+    const head = orbState.trail[orbState.trail.length - 1];
+    ctx.shadowColor = "rgba(110, 231, 183, 1)";
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = "#ecfdf5";
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Crimson sentinel drones patrolling lanes via loop
   let drones = [];
@@ -241,13 +330,16 @@
     }
 
     const queue = [startTile];
+    const parent = new Map();
     visited.add(startKey);
     let reachedExit = false;
+    let exitTile = null;
 
     while (queue.length > 0) {
       const curr = queue.shift();
       if (curr.type === TileType.EXIT) {
         reachedExit = true;
+        exitTile = curr;
       }
 
       for (const d of DIRS) {
@@ -263,12 +355,25 @@
 
         if (!visited.has(nKey)) {
           visited.add(nKey);
+          parent.set(nKey, curr);
           queue.push(neighbor);
         }
       }
     }
 
-    energyResult = { visited, reachedExit, pathEdges };
+    const orderedPath = [];
+    if (reachedExit && exitTile) {
+      let node = exitTile;
+      while (node) {
+        orderedPath.unshift(node);
+        node = parent.get(`${node.row},${node.col}`) || null;
+      }
+    }
+
+    energyResult = { visited, reachedExit, pathEdges, orderedPath };
+    if (reachedExit) {
+      startOrbSequence();
+    }
     return energyResult;
   }
 
@@ -840,7 +945,7 @@
   }
 
   function handlePointerRotate(e, dir) {
-    if (state !== GameState.PLAYING) return;
+    if (state !== GameState.PLAYING || orbState.active) return;
     const tile = getTileAtCanvasPos(e.clientX, e.clientY);
     if (!tile) return;
     selectedRow = tile.row;
@@ -896,6 +1001,7 @@
   }
 
   function handleKeyDown(e) {
+    if (orbState.active) return;
     const key = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
       e.preventDefault();
@@ -1163,6 +1269,7 @@
 
     drawEnergyFlow();
     drawDrones();
+    drawOrb();
     drawParticles();
     drawGuidanceOverlay();
 
@@ -1237,6 +1344,7 @@
 
     energyPulseTime += dt;
     updateDrones(dt);
+    updateOrb(dt);
     updateParticles(dt);
   }
 
