@@ -699,7 +699,7 @@
   ];
 
   function getCurrentGuidanceStep() {
-    if (levelIndex !== 0 || state !== GameState.PLAYING) return null;
+    if (levelIndex !== 0 || state !== GameState.PLAYING || orbState.active) return null;
     for (const step of LEVEL_01_GUIDANCE) {
       const tile = tileGrid[step.row]?.[step.col];
       if (tile && tile.step !== step.targetStep) {
@@ -773,11 +773,18 @@
     ctx.fill();
     ctx.stroke();
 
+    const targetTile = tileGrid[step.row]?.[step.col];
+    const cwClicksLeft = targetTile ? (step.targetStep - targetTile.step + 4) % 4 : 1;
+    const hintText =
+      cwClicksLeft === 1
+        ? `${step.hint.replace(" twice (CW)", " (CW)")} (1 click left)`
+        : `${step.hint} (${cwClicksLeft} clicks left)`;
+
     ctx.fillStyle = "#fef08a";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "600 20px system-ui, -apple-system, sans-serif";
-    ctx.fillText(step.hint, CANVAS_SIZE / 2, bannerY + bannerH / 2);
+    ctx.font = "600 19px system-ui, -apple-system, sans-serif";
+    ctx.fillText(hintText, CANVAS_SIZE / 2, bannerY + bannerH / 2);
 
     ctx.restore();
   }
@@ -988,6 +995,7 @@
   let collectedStars = 0;
   let goal = { x: 7, y: 7 };
   let rotations = 0;
+  let score = 0;
   let elapsedSeconds = 0;
   let remainingSeconds = LEVEL_TIME_LIMIT;
 
@@ -1011,44 +1019,38 @@
   }
 
   function loadLevel(index, nextState = GameState.PLAYING) {
-    levelIndex = index % LEVELS.length;
-    const raw = LEVELS[levelIndex];
-    grid = [];
-    stars = [];
-    collectedStars = 0;
-    rotations = 0;
-    elapsedSeconds = 0;
-    remainingSeconds = LEVEL_TIME_LIMIT;
+    levelIndex = ((index % 3) + 3) % 3;
+    orbState = {
+      active: false,
+      points: [],
+      segmentIndex: 0,
+      segmentT: 0,
+      speed: 3.4,
+      trail: []
+    };
+    particles = [];
+    screenShakeTime = 0;
+    screenShakeMagnitude = 0;
     targetAngle = 0;
     currentAngle = 0;
     orientation = 0;
 
-    for (let y = 0; y < GRID_SIZE; y++) {
-      const row = [];
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const ch = raw[y][x];
-        if (ch === "#") {
-          row.push(1);
-        } else {
-          row.push(0);
-          if (ch === "P") player = { x, y };
-          if (ch === "S") stars.push({ x, y, collected: false });
-          if (ch === "G") goal = { x, y };
-        }
-      }
-      grid.push(row);
-    }
-    totalStars = stars.length;
-    buildTileGrid();
+    if (levelIndex === 0) loadLevel01();
+    else if (levelIndex === 1) loadLevel02();
+    else loadLevel03();
+
     setState(nextState);
   }
 
-  let score = 0;
+  let lastLevelBreakdown = { base: 500, timeBonus: 0, moveBonus: 0, total: 0 };
 
   function calculateLevelBonus() {
+    const base = 500;
     const timeBonus = Number.isFinite(remainingSeconds) ? Math.floor(Math.max(0, remainingSeconds) * 10) : 200;
     const moveBonus = Math.max(0, 300 - rotations * 15);
-    return 500 + timeBonus + moveBonus;
+    const total = base + timeBonus + moveBonus;
+    lastLevelBreakdown = { base, timeBonus, moveBonus, total };
+    return total;
   }
 
   function updateHud() {
@@ -1464,60 +1466,41 @@
       const sy = (Math.random() - 0.5) * 2 * screenShakeMagnitude;
       ctx.translate(sx, sy);
     }
-    ctx.translate(CANVAS_SIZE / 2, CANVAS_SIZE / 2);
-    ctx.rotate(currentAngle);
-    ctx.translate(-CANVAS_SIZE / 2, -CANVAS_SIZE / 2);
 
-    // Tiles
-    for (let y = 0; y < GRID_SIZE; y++) {
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const px = x * TILE_SIZE;
-        const py = y * TILE_SIZE;
+    // Draw the real rotating room tiles from tileGrid
+    const rows = tileGrid.length;
+    const cols = tileGrid[0]?.length || 0;
+    if (rows && cols) {
+      const cellW = CANVAS_SIZE / cols;
+      const cellH = CANVAS_SIZE / rows;
+      const size = Math.min(cellW, cellH);
 
-        if (grid[y][x] === 1) {
-          ctx.fillStyle = "#1e293b";
-          ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-          ctx.strokeStyle = "#334155";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6);
-        } else {
-          ctx.fillStyle = "#0f172a";
-          ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const tile = tileGrid[r][c];
+          const x = c * cellW + (cellW - size) / 2;
+          const y = r * cellH + (cellH - size) / 2;
+          drawRoomTile(tile, x, y, size);
+
+          // Highlight currently selected tile cursor
+          if (r === selectedRow && c === selectedCol && state === GameState.PLAYING) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(x + 4, y + 4, size - 8, size - 8);
+            ctx.restore();
+          }
+
+          // Sealed tint if occupied by a sentinel drone
+          if (occupiedTileKeys.has(`${r},${c}`)) {
+            ctx.save();
+            ctx.fillStyle = "rgba(220, 38, 38, 0.22)";
+            ctx.fillRect(x + 4, y + 4, size - 8, size - 8);
+            ctx.restore();
+          }
         }
       }
     }
-
-    // Goal
-    const goalUnlocked = collectedStars === totalStars;
-    const gx = goal.x * TILE_SIZE + TILE_SIZE / 2;
-    const gy = goal.y * TILE_SIZE + TILE_SIZE / 2;
-    ctx.fillStyle = goalUnlocked ? "#10b981" : "#475569";
-    ctx.beginPath();
-    ctx.arc(gx, gy, TILE_SIZE * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = goalUnlocked ? "#6ee7b7" : "#64748b";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Stars
-    ctx.fillStyle = "#facc15";
-    for (const star of stars) {
-      if (star.collected) continue;
-      const sx = star.x * TILE_SIZE + TILE_SIZE / 2;
-      const sy = star.y * TILE_SIZE + TILE_SIZE / 2;
-      drawStar(sx, sy, TILE_SIZE * 0.24, TILE_SIZE * 0.11);
-    }
-
-    // Player
-    const plx = player.x * TILE_SIZE + TILE_SIZE / 2;
-    const ply = player.y * TILE_SIZE + TILE_SIZE / 2;
-    ctx.fillStyle = "#38bdf8";
-    ctx.beginPath();
-    ctx.arc(plx, ply, TILE_SIZE * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#e0f2fe";
-    ctx.lineWidth = 3;
-    ctx.stroke();
 
     ctx.restore();
 
@@ -1534,22 +1517,22 @@
       drawMenuOverlay();
     } else if (state === GameState.LEVEL_COMPLETE) {
       drawPanelOverlay(
-        "LEVEL COMPLETE",
-        `Score: ${score}`,
+        `LEVEL ${levelIndex + 1} COMPLETE`,
+        `+${lastLevelBreakdown.total} (Base ${lastLevelBreakdown.base} + Time ${lastLevelBreakdown.timeBonus} + Moves ${lastLevelBreakdown.moveBonus})  •  Total: ${score}`,
         "NEXT LEVEL",
         "#10b981"
       );
     } else if (state === GameState.GAME_OVER) {
       drawPanelOverlay(
         "GAME OVER",
-        "Time ran out! Give it another shot.",
+        `Score: ${score}  •  Time ran out! Give it another shot.`,
         "TRY AGAIN",
         "#ef4444"
       );
     } else if (state === GameState.VICTORY) {
       drawPanelOverlay(
         "VICTORY",
-        `Final Score: ${score}`,
+        `All 3 Levels Cleared!  Final Score: ${score}`,
         "PLAY AGAIN",
         "#facc15"
       );
