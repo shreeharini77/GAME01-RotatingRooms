@@ -1125,13 +1125,19 @@
 
   function getTileAtCanvasPos(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_SIZE / rect.width;
-    const scaleY = CANVAS_SIZE / rect.height;
+    if (!rect.width || !rect.height) return null;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
     const x = (clientX - rect.left) * scaleX;
     const y = (clientY - rect.top) * scaleY;
-    const col = Math.floor(x / TILE_SIZE);
-    const row = Math.floor(y / TILE_SIZE);
-    if (row < 0 || col < 0 || row >= GRID_SIZE || col >= GRID_SIZE) return null;
+    const rows = tileGrid.length;
+    const cols = tileGrid[0]?.length || 0;
+    if (!rows || !cols) return null;
+    const cellW = canvas.width / cols;
+    const cellH = canvas.height / rows;
+    const col = Math.floor(x / cellW);
+    const row = Math.floor(y / cellH);
+    if (row < 0 || col < 0 || row >= rows || col >= cols) return null;
     return tileGrid[row]?.[col] || null;
   }
 
@@ -1148,10 +1154,12 @@
   }
 
   canvas.addEventListener("click", (e) => {
+    if (orbState.active) return;
     if (state !== GameState.PLAYING && overlayButtonRect) {
       const rect = canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) * (CANVAS_SIZE / rect.width);
-      const y = (e.clientY - rect.top) * (CANVAS_SIZE / rect.height);
+      if (!rect.width || !rect.height) return;
+      const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (e.clientY - rect.top) * (canvas.height / rect.height);
       const b = overlayButtonRect;
       if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
         if (state === GameState.MENU) setState(GameState.PLAYING);
@@ -1644,6 +1652,10 @@
     energyPulseTime += dt;
     updateDustMotes(dt);
     updateDrones(dt);
+    if (state === GameState.PLAYING && !orbState.active) {
+      occupiedTileKeys = computeOccupiedTiles();
+      findConnectedPathBFS();
+    }
     updateOrb(dt);
     updateParticles(dt);
   }
