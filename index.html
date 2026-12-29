@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rotating Rooms</title>
+  <link rel="stylesheet" href="Style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="hud" id="hud">
+      <div class="hud-group">
+        <span class="hud-title">ROTATING ROOMS</span>
+      </div>
+
+      <div class="hud-group hud-stats">
+        <div class="stat">
+          <span class="stat-label">LEVEL</span>
+          <span class="stat-value" id="hud-level">1</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">ROTATIONS</span>
+          <span class="stat-value" id="hud-rotations">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">STARS</span>
+          <span class="stat-value" id="hud-stars">0/0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">TIME</span>
+          <span class="stat-value" id="hud-time">00:00</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-controls">
+        <button id="btn-rot-left" type="button" title="Rotate Left (Q)">↺ Q</button>
+        <button id="btn-rot-right" type="button" title="Rotate Right (E)">E ↻</button>
+        <button id="btn-reset" type="button" title="Reset Level (R)">Reset</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="game-canvas" width="960" height="960" aria-label="Rotating Rooms Game Canvas"></canvas>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
