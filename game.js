@@ -19,6 +19,60 @@
     VICTORY: "VICTORY"
   });
 
+  const TileType = Object.freeze({
+    STRAIGHT: "STRAIGHT",
+    CORNER: "CORNER",
+    T_JUNCTION: "T_JUNCTION",
+    CROSS: "CROSS",
+    ENTRANCE: "ENTRANCE",
+    EXIT: "EXIT",
+    LOCKED: "LOCKED"
+  });
+
+  // Base doorway connections at step = 0 (0 degrees)
+  const BASE_DOORWAYS = Object.freeze({
+    [TileType.STRAIGHT]: { top: true, right: false, bottom: true, left: false },
+    [TileType.CORNER]: { top: true, right: true, bottom: false, left: false },
+    [TileType.T_JUNCTION]: { top: true, right: true, bottom: false, left: true },
+    [TileType.CROSS]: { top: true, right: true, bottom: true, left: true },
+    [TileType.ENTRANCE]: { top: false, right: true, bottom: true, left: false },
+    [TileType.EXIT]: { top: true, right: false, bottom: false, left: true },
+    [TileType.LOCKED]: { top: false, right: false, bottom: false, left: false }
+  });
+
+  function computeDoorways(type, step) {
+    const base = BASE_DOORWAYS[type] || BASE_DOORWAYS[TileType.LOCKED];
+    let { top, right, bottom, left } = base;
+    const steps = ((step % 4) + 4) % 4;
+    for (let i = 0; i < steps; i++) {
+      // Rotate 90 degrees clockwise
+      const prevTop = top;
+      top = left;
+      left = bottom;
+      bottom = right;
+      right = prevTop;
+    }
+    return { top, right, bottom, left };
+  }
+
+  function createTile(row, col, type, step = 0) {
+    const normalizedStep = ((step % 4) + 4) % 4;
+    return {
+      row,
+      col,
+      type,
+      doorways: computeDoorways(type, normalizedStep),
+      step: normalizedStep,
+      visualAngle: normalizedStep * (Math.PI / 2)
+    };
+  }
+
+  function rotateTile(tile, dir = 1) {
+    if (!tile || tile.type === TileType.LOCKED) return;
+    tile.step = (tile.step + dir + 4) % 4;
+    tile.doorways = computeDoorways(tile.type, tile.step);
+  }
+
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
 
