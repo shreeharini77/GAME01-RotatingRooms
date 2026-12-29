@@ -140,17 +140,23 @@
   }
 
   function spawnGoldenDust(tile) {
-    const x = tile.col * TILE_SIZE;
-    const y = tile.row * TILE_SIZE;
-    const puffsPerEdge = 4;
+    const rows = tileGrid.length || 1;
+    const cols = tileGrid[0]?.length || 1;
+    const cellW = CANVAS_SIZE / cols;
+    const cellH = CANVAS_SIZE / rows;
+    const size = Math.min(cellW, cellH);
+    const x = tile.col * cellW + (cellW - size) / 2;
+    const y = tile.row * cellH + (cellH - size) / 2;
+    const inset = Math.max(10, size * 0.08);
+    const puffsPerEdge = 2;
 
     for (let i = 0; i < puffsPerEdge; i++) {
       const f = (i + 0.5) / puffsPerEdge;
       const edgePoints = [
-        { px: x + f * TILE_SIZE, py: y + 3, vx: (Math.random() - 0.5) * 18, vy: -22 - Math.random() * 20 },
-        { px: x + f * TILE_SIZE, py: y + TILE_SIZE - 3, vx: (Math.random() - 0.5) * 18, vy: 22 + Math.random() * 20 },
-        { px: x + 3, py: y + f * TILE_SIZE, vx: -22 - Math.random() * 20, vy: (Math.random() - 0.5) * 18 },
-        { px: x + TILE_SIZE - 3, py: y + f * TILE_SIZE, vx: 22 + Math.random() * 20, vy: (Math.random() - 0.5) * 18 }
+        { px: x + f * size, py: y + inset, vx: (Math.random() - 0.5) * 10, vy: 8 + Math.random() * 8 },
+        { px: x + f * size, py: y + size - inset, vx: (Math.random() - 0.5) * 10, vy: -8 - Math.random() * 8 },
+        { px: x + inset, py: y + f * size, vx: 8 + Math.random() * 8, vy: (Math.random() - 0.5) * 10 },
+        { px: x + size - inset, py: y + f * size, vx: -8 - Math.random() * 8, vy: (Math.random() - 0.5) * 10 }
       ];
       for (const p of edgePoints) {
         particles.push({
@@ -158,9 +164,10 @@
           y: p.py,
           vx: p.vx,
           vy: p.vy,
-          r: 2.5 + Math.random() * 3.5,
+          r: 1.5 + Math.random() * 1.8,
+          color: "rgba(251, 191, 36, 0.55)",
           life: 0,
-          maxLife: 0.28 + Math.random() * 0.22
+          maxLife: 0.22 + Math.random() * 0.14
         });
       }
     }
@@ -469,31 +476,29 @@
     ctx.save();
     ctx.lineCap = "round";
     ctx.strokeStyle = color;
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 14 + pulse * 10;
-    ctx.globalAlpha = 0.65 + pulse * 0.35;
-    ctx.lineWidth = Math.max(4, TILE_SIZE * 0.08);
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = Math.max(4, TILE_SIZE * 0.075);
 
-    // Draw pulsing edges between connected doorways
+    // Draw pulsing energy beam between exact connected room centers
     ctx.beginPath();
     for (const edge of energyResult.pathEdges) {
-      const x1 = edge.from.col * TILE_SIZE + TILE_SIZE / 2;
-      const y1 = edge.from.row * TILE_SIZE + TILE_SIZE / 2;
-      const x2 = edge.to.col * TILE_SIZE + TILE_SIZE / 2;
-      const y2 = edge.to.row * TILE_SIZE + TILE_SIZE / 2;
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      const p1 = getCellCenter(edge.from.row, edge.from.col);
+      const p2 = getCellCenter(edge.to.row, edge.to.col);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
     }
     ctx.stroke();
 
-    // Draw glowing node cores inside connected rooms
-    ctx.fillStyle = color;
-    for (const key of energyResult.visited) {
-      const [r, c] = key.split(",").map(Number);
-      const cx = c * TILE_SIZE + TILE_SIZE / 2;
-      const cy = r * TILE_SIZE + TILE_SIZE / 2;
+    // Draw only ONE glowing element (at ENTRANCE while building the path; orbState glides it when connected)
+    if (!orbState.active && energyResult.visited.size > 0) {
+      const firstKey = energyResult.visited.values().next().value;
+      const [r, c] = firstKey.split(",").map(Number);
+      const center = getCellCenter(r, c);
+      ctx.shadowColor = "rgba(125, 211, 252, 1)";
+      ctx.shadowBlur = 18 + pulse * 8;
+      ctx.fillStyle = "#e0f2fe";
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(5, TILE_SIZE * (0.09 + pulse * 0.025)), 0, Math.PI * 2);
+      ctx.arc(center.x, center.y, 12 + pulse * 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -811,34 +816,35 @@
   }
 
   // Level 02: 4x4 grid with fair 75s timer and one steady sentinel drone patrolling the center lane
+  // Scrambled to require moderate (~6-8) rotations to link (1,0) ENTRANCE -> (2,3) EXIT
   const LEVEL_02 = {
     name: "Level 02 — Center Lane",
     size: 4,
     timeLimit: 75,
     tiles: [
       [
-        { type: TileType.CORNER, step: 1 },
-        { type: TileType.STRAIGHT, step: 0 },
         { type: TileType.CORNER, step: 2 },
+        { type: TileType.STRAIGHT, step: 0 },
+        { type: TileType.CORNER, step: 3 },
         { type: TileType.LOCKED, step: 0 }
       ],
       [
-        { type: TileType.ENTRANCE, step: 0 },
-        { type: TileType.T_JUNCTION, step: 2 },
-        { type: TileType.CROSS, step: 0 },
-        { type: TileType.CORNER, step: 1 }
+        { type: TileType.ENTRANCE, step: 0 },   // Open right -> (1,1)
+        { type: TileType.CORNER, step: 1 },     // Needs 2 CW -> step 3 (top+left) or 1 CW -> step 2 (left+bottom)
+        { type: TileType.STRAIGHT, step: 0 },   // Needs 1 CW -> step 1 (left+right)
+        { type: TileType.CORNER, step: 2 }      // Needs 3 CW / 1 CCW -> step 1? Use bottom+left = step 2
       ],
       [
-        { type: TileType.CORNER, step: 0 },
-        { type: TileType.STRAIGHT, step: 1 },
-        { type: TileType.T_JUNCTION, step: 0 },
-        { type: TileType.EXIT, step: 0 }
+        { type: TileType.CORNER, step: 3 },
+        { type: TileType.T_JUNCTION, step: 3 }, // Needs 2 CW -> step 1 (top+right+bottom)
+        { type: TileType.CORNER, step: 0 },     // Needs 3 CW / 1 CCW -> step 3 (top+left)
+        { type: TileType.EXIT, step: 0 }        // Open top & left
       ],
       [
         { type: TileType.LOCKED, step: 0 },
-        { type: TileType.CORNER, step: 3 },
-        { type: TileType.STRAIGHT, step: 0 },
-        { type: TileType.CORNER, step: 2 }
+        { type: TileType.CORNER, step: 0 },     // Needs 1 CW -> step 1 (right+bottom) / top+right = step 0
+        { type: TileType.STRAIGHT, step: 0 },   // Needs 1 CW -> step 1 (left+right)
+        { type: TileType.CORNER, step: 1 }      // Needs 2 CW -> step 3 (top+left)
       ]
     ]
   };
@@ -1386,10 +1392,8 @@
     // Lift shadow & subtle glow while the room is spinning
     if (tile.isSpinning) {
       ctx.save();
-      ctx.shadowColor = "rgba(56, 189, 248, 0.55)";
-      ctx.shadowBlur = 24;
-      ctx.fillStyle = "#1a2232";
-      ctx.fillRect(x + pad, y + pad, inner, inner);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(x + pad + 4, y + pad + 6, inner, inner);
       ctx.restore();
     }
 
@@ -1411,16 +1415,12 @@
     ctx.fillStyle = stoneGrad;
     ctx.fillRect(x + pad, y + pad, inner, inner);
 
-    // Outer bevel stroke (pulsing for ENTRANCE and EXIT)
+    // Outer bevel stroke (clean crisp border for ENTRANCE and EXIT)
     if (tile.type === TileType.ENTRANCE || tile.type === TileType.EXIT) {
-      const p = 0.5 + 0.5 * Math.sin(energyPulseTime * 4.5);
       const isEnt = tile.type === TileType.ENTRANCE;
       ctx.strokeStyle = isEnt ? "#38bdf8" : "#34d399";
-      ctx.shadowColor = isEnt ? "rgba(56, 189, 248, 0.9)" : "rgba(52, 211, 153, 0.9)";
-      ctx.shadowBlur = 8 + p * 12;
       ctx.lineWidth = 3;
       ctx.strokeRect(x + pad + 1.5, y + pad + 1.5, inner - 3, inner - 3);
-      ctx.shadowBlur = 0;
     } else {
       ctx.strokeStyle = tile.isSpinning ? "#7dd3fc" : "#334155";
       ctx.lineWidth = tile.isSpinning ? 2.5 : 2;
@@ -1455,12 +1455,8 @@
             : "#fbbf24";
 
       const drawSocket = (sx, sy, w, h) => {
-        ctx.save();
-        ctx.shadowColor = socketColor;
-        ctx.shadowBlur = 12;
         ctx.fillStyle = socketColor;
         ctx.fillRect(sx, sy, w, h);
-        ctx.restore();
       };
 
       const socketDepth = Math.max(4, size * 0.06);
@@ -1509,14 +1505,6 @@
       ctx.textBaseline = "middle";
       ctx.font = `800 ${Math.max(11, Math.round(size * 0.068))}px system-ui, -apple-system, sans-serif`;
       ctx.fillText(label, cx, badgeY + badgeH / 2);
-
-      // Subtle glowing center badge dot
-      ctx.fillStyle = badgeColor;
-      ctx.shadowColor = borderColor;
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(8, size * 0.065), 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     }
   }
