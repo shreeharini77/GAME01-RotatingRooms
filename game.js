@@ -1842,9 +1842,11 @@
       ctx.globalAlpha = 1;
     }
 
-    // Cute buddy hopping along the stepping stones!
+    // Cute buddy hopping along the stepping stones, then dancing happily on Level 3!
     let buddyX = nodeXs[0];
     let buddyY = mapY - 58;
+    let danceAngle = 0;
+    let isDancing = false;
     if (t >= 0.4 && t < 1.0) {
       buddyX = nodeXs[0] + (nodeXs[1] - nodeXs[0]) * seg1;
       buddyY = mapY - 58 - Math.sin(seg1 * Math.PI) * 34;
@@ -1854,9 +1856,31 @@
       buddyX = nodeXs[1] + (nodeXs[2] - nodeXs[1]) * seg2;
       buddyY = mapY - 58 - Math.sin(seg2 * Math.PI) * 34;
     } else if (t >= 1.8) {
-      buddyX = nodeXs[2];
+      isDancing = true;
+      const dtDance = t - 1.8;
+      buddyX = nodeXs[2] + Math.sin(dtDance * 6) * 10;
+      buddyY = mapY - 58 - Math.abs(Math.sin(dtDance * 7.5)) * 24;
+      danceAngle = Math.sin(dtDance * 8) * 0.22;
     }
-    drawCuteElement(buddyX, buddyY, 17, true);
+
+    ctx.save();
+    ctx.translate(buddyX, buddyY);
+    ctx.rotate(danceAngle);
+    if (isDancing) {
+      // Cute waving little arms
+      const wave = Math.sin(t * 14) * 7;
+      ctx.strokeStyle = "#059669";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(-27, -10 + wave);
+      ctx.moveTo(16, 0);
+      ctx.lineTo(27, -10 - wave);
+      ctx.stroke();
+    }
+    drawCuteElement(0, 0, 17, true);
+    ctx.restore();
 
     drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 165, 250, 58, "PLAY AGAIN", "#facc15");
     ctx.restore();
