@@ -35,7 +35,7 @@
     [TileType.CORNER]: { top: true, right: true, bottom: false, left: false },
     [TileType.T_JUNCTION]: { top: true, right: true, bottom: false, left: true },
     [TileType.CROSS]: { top: true, right: true, bottom: true, left: true },
-    [TileType.ENTRANCE]: { top: false, right: true, bottom: true, left: false },
+    [TileType.ENTRANCE]: { top: false, right: true, bottom: false, left: false },
     [TileType.EXIT]: { top: true, right: false, bottom: false, left: true },
     [TileType.LOCKED]: { top: false, right: false, bottom: false, left: false }
   });
