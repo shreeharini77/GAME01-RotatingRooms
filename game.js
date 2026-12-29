@@ -1079,11 +1079,16 @@
   let currentAngle = 0;
   let orientation = 0; // 0, 1, 2, 3 (90 deg steps clockwise)
 
+  let victoryMapAnimTime = 0;
+
   function setState(nextState) {
     if (state !== nextState) {
       if (nextState === GameState.LEVEL_COMPLETE || nextState === GameState.VICTORY) {
         SoundFX.victory();
         spawnVictoryConfetti();
+        if (nextState === GameState.VICTORY) {
+          victoryMapAnimTime = 0;
+        }
       } else if (nextState === GameState.GAME_OVER) {
         SoundFX.fail();
         triggerScreenShake(0.28, 9);
@@ -1745,43 +1750,88 @@
     ctx.font = "600 24px system-ui, -apple-system, sans-serif";
     ctx.fillText(`Total time: ${formatTime(totalGameSeconds)}`, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 110);
 
-    // Journey map: Level 1 -> Level 2 -> Level 3
+    // Animated stepping-stones journey map: Level 1 -> Level 2 -> Level 3
     const mapY = CANVAS_SIZE / 2 - 10;
     const nodeXs = [CANVAS_SIZE * 0.25, CANVAS_SIZE * 0.5, CANVAS_SIZE * 0.75];
     const labels = ["LEVEL 1", "LEVEL 2", "LEVEL 3"];
     const subLabels = ["3×3 Training", "4×4 Center Lane", "5×4 Dual Lanes"];
 
-    // Connecting emerald pathway line
-    ctx.strokeStyle = "#10b981";
-    ctx.lineWidth = 8;
+    const t = victoryMapAnimTime;
+
+    // Animated connecting emerald stepping-stone segments
     ctx.lineCap = "round";
+    ctx.lineWidth = 8;
+    // Track background
+    ctx.strokeStyle = "rgba(51, 65, 85, 0.8)";
     ctx.beginPath();
     ctx.moveTo(nodeXs[0], mapY);
     ctx.lineTo(nodeXs[2], mapY);
     ctx.stroke();
 
-    // Draw each completed level node
+    // Segment 1 -> 2 (0.4s to 1.0s)
+    const seg1 = Math.max(0, Math.min(1, (t - 0.4) / 0.6));
+    if (seg1 > 0) {
+      ctx.strokeStyle = "#10b981";
+      ctx.beginPath();
+      ctx.moveTo(nodeXs[0], mapY);
+      ctx.lineTo(nodeXs[0] + (nodeXs[1] - nodeXs[0]) * seg1, mapY);
+      ctx.stroke();
+    }
+
+    // Segment 2 -> 3 (1.2s to 1.8s)
+    const seg2 = Math.max(0, Math.min(1, (t - 1.2) / 0.6));
+    if (seg2 > 0) {
+      ctx.strokeStyle = "#10b981";
+      ctx.beginPath();
+      ctx.moveTo(nodeXs[1], mapY);
+      ctx.lineTo(nodeXs[1] + (nodeXs[2] - nodeXs[1]) * seg2, mapY);
+      ctx.stroke();
+    }
+
+    // Stepping stone pop-in nodes (staggered at 0.0s, 0.9s, 1.7s)
+    const nodeStarts = [0.0, 0.9, 1.7];
     for (let i = 0; i < 3; i++) {
       const nx = nodeXs[i];
-      ctx.fillStyle = "#10b981";
-      ctx.strokeStyle = "#6ee7b7";
-      ctx.lineWidth = 4;
+      const p = Math.max(0, Math.min(1, (t - nodeStarts[i]) / 0.35));
+      const pop = p === 0 ? 0 : p < 0.7 ? (p / 0.7) * 1.15 : 1.15 - ((p - 0.7) / 0.3) * 0.15;
+
+      // Base stone placeholder
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(nx, mapY, 42, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Checkmark
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 6;
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      ctx.moveTo(nx - 14, mapY + 2);
-      ctx.lineTo(nx - 3, mapY + 13);
-      ctx.lineTo(nx + 16, mapY - 11);
-      ctx.stroke();
+      if (pop > 0) {
+        ctx.save();
+        ctx.translate(nx, mapY);
+        ctx.scale(pop, pop);
+
+        ctx.fillStyle = "#10b981";
+        ctx.strokeStyle = "#6ee7b7";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Checkmark
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 6;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(-14, 2);
+        ctx.lineTo(-3, 13);
+        ctx.lineTo(16, -11);
+        ctx.stroke();
+
+        ctx.restore();
+      }
 
       // Label below node
+      ctx.globalAlpha = p > 0 ? 1 : 0.45;
       ctx.fillStyle = "#f1f5f9";
       ctx.font = "800 20px system-ui, -apple-system, sans-serif";
       ctx.fillText(labels[i], nx, mapY + 70);
@@ -1789,7 +1839,24 @@
       ctx.fillStyle = "#94a3b8";
       ctx.font = "500 15px system-ui, -apple-system, sans-serif";
       ctx.fillText(subLabels[i], nx, mapY + 94);
+      ctx.globalAlpha = 1;
     }
+
+    // Cute buddy hopping along the stepping stones!
+    let buddyX = nodeXs[0];
+    let buddyY = mapY - 58;
+    if (t >= 0.4 && t < 1.0) {
+      buddyX = nodeXs[0] + (nodeXs[1] - nodeXs[0]) * seg1;
+      buddyY = mapY - 58 - Math.sin(seg1 * Math.PI) * 34;
+    } else if (t >= 1.0 && t < 1.2) {
+      buddyX = nodeXs[1];
+    } else if (t >= 1.2 && t < 1.8) {
+      buddyX = nodeXs[1] + (nodeXs[2] - nodeXs[1]) * seg2;
+      buddyY = mapY - 58 - Math.sin(seg2 * Math.PI) * 34;
+    } else if (t >= 1.8) {
+      buddyX = nodeXs[2];
+    }
+    drawCuteElement(buddyX, buddyY, 17, true);
 
     drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 165, 250, 58, "PLAY AGAIN", "#facc15");
     ctx.restore();
@@ -1859,6 +1926,9 @@
 
     if (screenShakeTime > 0) {
       screenShakeTime = Math.max(0, screenShakeTime - dt);
+    }
+    if (state === GameState.VICTORY) {
+      victoryMapAnimTime += dt;
     }
     energyPulseTime += dt;
     updateDustMotes(dt);
