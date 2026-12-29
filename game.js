@@ -281,6 +281,142 @@
     ctx.fill();
   }
 
+  function drawLockIcon(cx, cy, size) {
+    const bodyW = size * 0.34;
+    const bodyH = size * 0.28;
+    const bodyX = cx - bodyW / 2;
+    const bodyY = cy - bodyH * 0.2;
+    const shackleR = bodyW * 0.32;
+
+    ctx.save();
+
+    // Shackle (metallic arc)
+    ctx.beginPath();
+    ctx.arc(cx, bodyY, shackleR, Math.PI, 0, false);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = Math.max(3, size * 0.045);
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Inner shackle highlight
+    ctx.beginPath();
+    ctx.arc(cx, bodyY, shackleR, Math.PI * 1.15, Math.PI * 1.65, false);
+    ctx.strokeStyle = "#f1f5f9";
+    ctx.lineWidth = Math.max(1.5, size * 0.018);
+    ctx.stroke();
+
+    // Metallic body gradient
+    const grad = ctx.createLinearGradient(bodyX, bodyY, bodyX + bodyW, bodyY + bodyH);
+    grad.addColorStop(0, "#94a3b8");
+    grad.addColorStop(0.45, "#e2e8f0");
+    grad.addColorStop(0.55, "#64748b");
+    grad.addColorStop(1, "#475569");
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(bodyX, bodyY, bodyW, bodyH, size * 0.04);
+    } else {
+      ctx.rect(bodyX, bodyY, bodyW, bodyH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Keyhole
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx, bodyY + bodyH * 0.42, size * 0.036, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - size * 0.016, bodyY + bodyH * 0.42, size * 0.032, bodyH * 0.3);
+
+    ctx.restore();
+  }
+
+  function drawRoomTile(tile, x, y, size) {
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+    const pad = Math.max(2, size * 0.03);
+    const inner = size - pad * 2;
+    const corridorW = size * 0.34;
+    const halfCorridor = corridorW / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tile.visualAngle);
+    ctx.translate(-cx, -cy);
+
+    // 1. Dark stone room wall base
+    const stoneGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+    stoneGrad.addColorStop(0, "#242c3d");
+    stoneGrad.addColorStop(0.5, "#1a2232");
+    stoneGrad.addColorStop(1, "#121826");
+    ctx.fillStyle = stoneGrad;
+    ctx.fillRect(x + pad, y + pad, inner, inner);
+
+    // Outer bevel stroke
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + pad + 1, y + pad + 1, inner - 2, inner - 2);
+
+    // 2. Warm recessed corridors for open doorways (from base doorways before visual rotation)
+    const base = BASE_DOORWAYS[tile.type] || BASE_DOORWAYS[TileType.LOCKED];
+    const hasAnyDoor = base.top || base.right || base.bottom || base.left;
+
+    if (hasAnyDoor) {
+      const warmGrad = ctx.createRadialGradient(cx, cy, corridorW * 0.1, cx, cy, size * 0.52);
+      warmGrad.addColorStop(0, "#7c5c3e");
+      warmGrad.addColorStop(0.55, "#59412d");
+      warmGrad.addColorStop(1, "#3b2a1e");
+      ctx.fillStyle = warmGrad;
+
+      // Central junction
+      ctx.fillRect(cx - halfCorridor, cy - halfCorridor, corridorW, corridorW);
+
+      if (base.top) ctx.fillRect(cx - halfCorridor, y + pad, corridorW, size / 2 - pad);
+      if (base.bottom) ctx.fillRect(cx - halfCorridor, cy, corridorW, size / 2 - pad);
+      if (base.left) ctx.fillRect(x + pad, cy - halfCorridor, size / 2 - pad, corridorW);
+      if (base.right) ctx.fillRect(cx, cy - halfCorridor, size / 2 - pad, corridorW);
+
+      // 3. Glowing doorway sockets on open edges
+      const socketColor =
+        tile.type === TileType.ENTRANCE
+          ? "#38bdf8"
+          : tile.type === TileType.EXIT
+            ? "#34d399"
+            : "#fbbf24";
+
+      const drawSocket = (sx, sy, w, h) => {
+        ctx.save();
+        ctx.shadowColor = socketColor;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = socketColor;
+        ctx.fillRect(sx, sy, w, h);
+        ctx.restore();
+      };
+
+      const socketDepth = Math.max(4, size * 0.06);
+      const socketLen = corridorW * 0.72;
+      if (base.top) drawSocket(cx - socketLen / 2, y + pad, socketLen, socketDepth);
+      if (base.bottom) drawSocket(cx - socketLen / 2, y + size - pad - socketDepth, socketLen, socketDepth);
+      if (base.left) drawSocket(x + pad, cy - socketLen / 2, socketDepth, socketLen);
+      if (base.right) drawSocket(x + size - pad - socketDepth, cy - socketLen / 2, socketDepth, socketLen);
+    }
+
+    // 4. Inner shadows around the stone frame for depth
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.lineWidth = Math.max(4, size * 0.055);
+    ctx.strokeRect(x + pad + 3, y + pad + 3, inner - 6, inner - 6);
+
+    ctx.restore();
+
+    // 5. Metallic lock icon on non-rotatable (LOCKED) tiles (kept upright)
+    if (tile.type === TileType.LOCKED) {
+      drawLockIcon(cx, cy, size);
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
