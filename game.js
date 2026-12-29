@@ -226,6 +226,7 @@
       orbState.trail.push(endPt);
       orbState.active = false;
       score += calculateLevelBonus();
+      totalGameSeconds += elapsedSeconds;
       if (levelIndex + 1 < 3) {
         setState(GameState.LEVEL_COMPLETE);
       } else {
@@ -242,6 +243,75 @@
     if (orbState.trail.length > 26) orbState.trail.shift();
   }
 
+  function drawCuteElement(x, y, radius, isEscaping) {
+    const bob = isEscaping ? Math.sin(energyPulseTime * 16) * 2 : Math.sin(energyPulseTime * 4) * 2.5;
+    const cy = y + bob;
+    const blinking = Math.sin(energyPulseTime * 1.9) > 0.96;
+
+    ctx.save();
+    // Soft outer body
+    ctx.fillStyle = isEscaping ? "#6ee7b7" : "#bae6fd";
+    ctx.strokeStyle = isEscaping ? "#059669" : "#0284c7";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft forehead highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(x - radius * 0.28, cy - radius * 0.34, radius * 0.26, radius * 0.14, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rosy cheeks
+    ctx.fillStyle = "rgba(244, 114, 182, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(x - radius * 0.42, cy + radius * 0.14, radius * 0.18, radius * 0.11, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + radius * 0.42, cy + radius * 0.14, radius * 0.18, radius * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (with occasional cute blink)
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    if (blinking) {
+      ctx.beginPath();
+      ctx.moveTo(x - radius * 0.38, cy - radius * 0.08);
+      ctx.lineTo(x - radius * 0.18, cy - radius * 0.08);
+      ctx.moveTo(x + radius * 0.18, cy - radius * 0.08);
+      ctx.lineTo(x + radius * 0.38, cy - radius * 0.08);
+      ctx.stroke();
+    } else {
+      const eyeR = Math.max(2.6, radius * 0.16);
+      ctx.beginPath();
+      ctx.arc(x - radius * 0.28, cy - radius * 0.08, eyeR, 0, Math.PI * 2);
+      ctx.arc(x + radius * 0.28, cy - radius * 0.08, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny white eye sparkles
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(x - radius * 0.32, cy - radius * 0.13, eyeR * 0.38, 0, Math.PI * 2);
+      ctx.arc(x + radius * 0.24, cy - radius * 0.13, eyeR * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Smile (big happy grin when escaping!)
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (isEscaping) {
+      ctx.arc(x, cy + radius * 0.1, radius * 0.24, 0.1 * Math.PI, 0.9 * Math.PI, false);
+    } else {
+      ctx.arc(x, cy + radius * 0.12, radius * 0.18, 0.18 * Math.PI, 0.82 * Math.PI, false);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function drawOrb() {
     if (!orbState.trail.length || (!orbState.active && state === GameState.PLAYING)) return;
 
@@ -252,8 +322,8 @@
         const p0 = orbState.trail[i - 1];
         const p1 = orbState.trail[i];
         const alpha = i / orbState.trail.length;
-        ctx.strokeStyle = `rgba(52, 211, 153, ${(alpha * 0.85).toFixed(3)})`;
-        ctx.lineWidth = 4 + alpha * 14;
+        ctx.strokeStyle = `rgba(52, 211, 153, ${(alpha * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 4 + alpha * 12;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -262,14 +332,9 @@
       }
     }
 
-    // Glowing orb head
+    // Cute escaping buddy head
     const head = orbState.trail[orbState.trail.length - 1];
-    ctx.shadowColor = "rgba(110, 231, 183, 1)";
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = "#ecfdf5";
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, 14, 0, Math.PI * 2);
-    ctx.fill();
+    drawCuteElement(head.x, head.y, 19, true);
     ctx.restore();
   }
 
@@ -489,17 +554,12 @@
     }
     ctx.stroke();
 
-    // Draw only ONE glowing element (at ENTRANCE while building the path; orbState glides it when connected)
+    // Draw only ONE cute element (at ENTRANCE while building the path; orbState glides it when connected)
     if (!orbState.active && energyResult.visited.size > 0) {
       const firstKey = energyResult.visited.values().next().value;
       const [r, c] = firstKey.split(",").map(Number);
       const center = getCellCenter(r, c);
-      ctx.shadowColor = "rgba(125, 211, 252, 1)";
-      ctx.shadowBlur = 18 + pulse * 8;
-      ctx.fillStyle = "#e0f2fe";
-      ctx.beginPath();
-      ctx.arc(center.x, center.y, 12 + pulse * 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      drawCuteElement(center.x, center.y, 19, false);
     }
 
     ctx.restore();
@@ -726,38 +786,45 @@
 
     ctx.save();
 
-    // Pulsing golden ring around the next tile to click
-    const ringRadius = cellSize * (0.38 + pulse * 0.05);
+    // Clean pulsing golden ring around the next tile to click
+    const ringRadius = cellSize * (0.37 + pulse * 0.025);
     ctx.beginPath();
     ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(250, 204, 21, ${(0.55 + pulse * 0.45).toFixed(3)})`;
-    ctx.shadowColor = "rgba(250, 204, 21, 0.9)";
-    ctx.shadowBlur = 12 + pulse * 10;
-    ctx.lineWidth = Math.max(4, cellSize * 0.03);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${(0.65 + pulse * 0.3).toFixed(3)})`;
+    ctx.lineWidth = Math.max(3, cellSize * 0.018);
+    ctx.setLineDash([12, 8]);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Curved clockwise rotation arrow
-    const arrowR = cellSize * 0.24;
-    const startA = -Math.PI * 0.85;
-    const endA = Math.PI * 0.15;
+    // Neat curved clockwise rotation arrow
+    const arrowR = cellSize * 0.2;
+    const startA = -Math.PI * 0.75;
+    const endA = Math.PI * 0.2;
     ctx.beginPath();
     ctx.arc(cx, cy, arrowR, startA, endA, false);
     ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = Math.max(4, cellSize * 0.032);
+    ctx.lineWidth = Math.max(4, cellSize * 0.024);
     ctx.lineCap = "round";
     ctx.stroke();
 
-    // Arrowhead at end of curved arc
+    // Tangent-aligned arrowhead at endA (pointing clockwise)
     const ax = cx + Math.cos(endA) * arrowR;
     const ay = cy + Math.sin(endA) * arrowR;
-    const headLen = Math.max(10, cellSize * 0.08);
+    const tangentAngle = endA + Math.PI / 2;
+    const headLen = Math.max(12, cellSize * 0.068);
+    const headW = headLen * 0.58;
+
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(tangentAngle);
     ctx.fillStyle = "#fde047";
     ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(ax - headLen * 0.9, ay - headLen * 0.55);
-    ctx.lineTo(ax + headLen * 0.25, ay - headLen * 0.95);
+    ctx.moveTo(headLen * 0.65, 0);
+    ctx.lineTo(-headLen * 0.5, -headW);
+    ctx.lineTo(-headLen * 0.5, headW);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
 
     // Bottom hint banner
     const bannerH = 56;
@@ -1003,6 +1070,7 @@
   let rotations = 0;
   let score = 0;
   let elapsedSeconds = 0;
+  let totalGameSeconds = 0;
   let remainingSeconds = LEVEL_TIME_LIMIT;
 
   // Smooth room rotation state (radians)
@@ -1567,31 +1635,33 @@
     drawParticles();
     drawGuidanceOverlay();
 
-    // State overlays
+  function formatTime(secs) {
+    const s = Math.max(0, Math.round(secs));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return m > 0 ? `${m}m ${rem}s` : `${rem}s`;
+  }
+
+  // State overlays
     overlayButtonRect = null;
     if (state === GameState.MENU) {
       drawMenuOverlay();
     } else if (state === GameState.LEVEL_COMPLETE) {
       drawPanelOverlay(
-        `LEVEL ${levelIndex + 1} COMPLETE`,
-        `+${lastLevelBreakdown.total} (Base ${lastLevelBreakdown.base} + Time ${lastLevelBreakdown.timeBonus} + Moves ${lastLevelBreakdown.moveBonus})  •  Total: ${score}`,
+        `LEVEL ${levelIndex + 1} COMPLETE!`,
+        `Time taken: ${formatTime(elapsedSeconds)}`,
         "NEXT LEVEL",
         "#10b981"
       );
     } else if (state === GameState.GAME_OVER) {
       drawPanelOverlay(
         "GAME OVER",
-        `Score: ${score}  •  Time ran out! Give it another shot.`,
+        "Time ran out! Give it another shot.",
         "TRY AGAIN",
         "#ef4444"
       );
     } else if (state === GameState.VICTORY) {
-      drawPanelOverlay(
-        "VICTORY",
-        `All 3 Levels Cleared!  Final Score: ${score}`,
-        "PLAY AGAIN",
-        "#facc15"
-      );
+      drawVictoryMapOverlay();
     }
   }
 
@@ -1650,6 +1720,71 @@
     ctx.fillText("Arrows / WASD — Move   •   M — Mute   •   R — Restart", CANVAS_SIZE / 2, boxY + 118);
 
     drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 150, 220, 58, "PLAY", "#38bdf8");
+    ctx.restore();
+  }
+
+  function drawVictoryMapOverlay() {
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#facc15";
+    ctx.font = "800 54px system-ui, -apple-system, sans-serif";
+    ctx.fillText("ALL LEVELS COMPLETE!", CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 170);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`Total time: ${formatTime(totalGameSeconds)}`, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 110);
+
+    // Journey map: Level 1 -> Level 2 -> Level 3
+    const mapY = CANVAS_SIZE / 2 - 10;
+    const nodeXs = [CANVAS_SIZE * 0.25, CANVAS_SIZE * 0.5, CANVAS_SIZE * 0.75];
+    const labels = ["LEVEL 1", "LEVEL 2", "LEVEL 3"];
+    const subLabels = ["3×3 Training", "4×4 Center Lane", "5×4 Dual Lanes"];
+
+    // Connecting emerald pathway line
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(nodeXs[0], mapY);
+    ctx.lineTo(nodeXs[2], mapY);
+    ctx.stroke();
+
+    // Draw each completed level node
+    for (let i = 0; i < 3; i++) {
+      const nx = nodeXs[i];
+      ctx.fillStyle = "#10b981";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(nx, mapY, 42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Checkmark
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 6;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(nx - 14, mapY + 2);
+      ctx.lineTo(nx - 3, mapY + 13);
+      ctx.lineTo(nx + 16, mapY - 11);
+      ctx.stroke();
+
+      // Label below node
+      ctx.fillStyle = "#f1f5f9";
+      ctx.font = "800 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText(labels[i], nx, mapY + 70);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 15px system-ui, -apple-system, sans-serif";
+      ctx.fillText(subLabels[i], nx, mapY + 94);
+    }
+
+    drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 165, 250, 58, "PLAY AGAIN", "#facc15");
     ctx.restore();
   }
 
