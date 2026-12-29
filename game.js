@@ -1176,7 +1176,7 @@
   }
 
   function tryMove(screenDx, screenDy) {
-    if (state !== GameState.PLAYING) return;
+    if (state !== GameState.PLAYING || !grid.length) return;
     const { dx, dy } = screenDirToGridDir(screenDx, screenDy);
     const nx = player.x + dx;
     const ny = player.y + dy;
@@ -1334,16 +1334,12 @@
     else if (key === " " || key === "enter") rotateSelectedTile(1);
     else if (key === "arrowup" || key === "w") {
       moveCursor(0, -1);
-      tryMove(0, -1);
     } else if (key === "arrowdown" || key === "s") {
       moveCursor(0, 1);
-      tryMove(0, 1);
     } else if (key === "arrowleft" || key === "a") {
       moveCursor(-1, 0);
-      tryMove(-1, 0);
     } else if (key === "arrowright" || key === "d") {
       moveCursor(1, 0);
-      tryMove(1, 0);
     }
   }
 
