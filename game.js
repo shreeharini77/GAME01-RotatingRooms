@@ -1148,6 +1148,22 @@
   }
 
   canvas.addEventListener("click", (e) => {
+    if (state !== GameState.PLAYING && overlayButtonRect) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (CANVAS_SIZE / rect.width);
+      const y = (e.clientY - rect.top) * (CANVAS_SIZE / rect.height);
+      const b = overlayButtonRect;
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+        if (state === GameState.MENU) setState(GameState.PLAYING);
+        else if (state === GameState.LEVEL_COMPLETE) loadLevel(levelIndex + 1, GameState.PLAYING);
+        else if (state === GameState.GAME_OVER) loadLevel(levelIndex, GameState.PLAYING);
+        else if (state === GameState.VICTORY) {
+          score = 0;
+          loadLevel(0, GameState.PLAYING);
+        }
+        return;
+      }
+    }
     handlePointerRotate(e, 1); // Left-click: 90 deg clockwise
   });
 
@@ -1475,29 +1491,108 @@
     drawGuidanceOverlay();
 
     // State overlays
+    overlayButtonRect = null;
     if (state === GameState.MENU) {
-      drawOverlay("ROTATING ROOMS", "Press Enter or Space to start", "#38bdf8");
+      drawMenuOverlay();
     } else if (state === GameState.LEVEL_COMPLETE) {
-      drawOverlay("LEVEL COMPLETE", "Press Enter for next level", "#10b981");
+      drawPanelOverlay(
+        "LEVEL COMPLETE",
+        `Score: ${score}`,
+        "NEXT LEVEL",
+        "#10b981"
+      );
     } else if (state === GameState.GAME_OVER) {
-      drawOverlay("GAME OVER", "Time's up! Press Enter or R to retry", "#ef4444");
+      drawPanelOverlay(
+        "GAME OVER",
+        "Time ran out! Give it another shot.",
+        "TRY AGAIN",
+        "#ef4444"
+      );
     } else if (state === GameState.VICTORY) {
-      drawOverlay("VICTORY", "All rooms cleared! Press Enter to play again", "#facc15");
+      drawPanelOverlay(
+        "VICTORY",
+        `Final Score: ${score}`,
+        "PLAY AGAIN",
+        "#facc15"
+      );
     }
   }
 
-  function drawOverlay(title, subtitle, accentColor) {
-    ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+  let overlayButtonRect = null;
+
+  function drawOverlayButton(cx, cy, w, h, label, accentColor) {
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    overlayButtonRect = { x, y, w, h };
+
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, w, h, 12);
+    } else {
+      ctx.rect(x, y, w, h);
+    }
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+    ctx.fillText(label, cx, cy);
+  }
+
+  function drawMenuOverlay() {
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
     ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
     ctx.textAlign = "center";
-    ctx.fillStyle = accentColor;
-    ctx.font = "800 58px system-ui, -apple-system, sans-serif";
-    ctx.fillText(title, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 20);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "800 62px system-ui, -apple-system, sans-serif";
+    ctx.fillText("ROTATING ROOMS", CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 140);
+
+    // Controls box
+    const boxW = 540;
+    const boxH = 160;
+    const boxX = (CANVAS_SIZE - boxW) / 2;
+    const boxY = CANVAS_SIZE / 2 - 65;
+    ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+    else ctx.rect(boxX, boxY, boxW, boxH);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-    ctx.fillText(subtitle, CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 34);
+    ctx.font = "600 19px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Left-Click / Space / Enter — Rotate CW 90°", CANVAS_SIZE / 2, boxY + 42);
+    ctx.fillText("Right-Click — Rotate CCW 90°", CANVAS_SIZE / 2, boxY + 80);
+    ctx.fillText("Arrows / WASD — Move   •   M — Mute   •   R — Restart", CANVAS_SIZE / 2, boxY + 118);
+
+    drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 150, 220, 58, "PLAY", "#38bdf8");
+    ctx.restore();
+  }
+
+  function drawPanelOverlay(title, subtitle, buttonLabel, accentColor) {
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+    ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = accentColor;
+    ctx.font = "800 58px system-ui, -apple-system, sans-serif";
+    ctx.fillText(title, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 70);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 26px system-ui, -apple-system, sans-serif";
+    ctx.fillText(subtitle, CANVAS_SIZE / 2, CANVAS_SIZE / 2 - 8);
+
+    drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 78, 250, 58, buttonLabel, accentColor);
+    ctx.restore();
   }
 
   let lastFrameTime = performance.now();
