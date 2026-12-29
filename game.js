@@ -55,6 +55,69 @@
     return { top, right, bottom, left };
   }
 
+  const ROTATE_DURATION = 0.18; // 180ms rotation animation
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  let particles = [];
+
+  function spawnGoldenDust(tile) {
+    const x = tile.col * TILE_SIZE;
+    const y = tile.row * TILE_SIZE;
+    const puffsPerEdge = 4;
+
+    for (let i = 0; i < puffsPerEdge; i++) {
+      const f = (i + 0.5) / puffsPerEdge;
+      const edgePoints = [
+        { px: x + f * TILE_SIZE, py: y + 3, vx: (Math.random() - 0.5) * 18, vy: -22 - Math.random() * 20 },
+        { px: x + f * TILE_SIZE, py: y + TILE_SIZE - 3, vx: (Math.random() - 0.5) * 18, vy: 22 + Math.random() * 20 },
+        { px: x + 3, py: y + f * TILE_SIZE, vx: -22 - Math.random() * 20, vy: (Math.random() - 0.5) * 18 },
+        { px: x + TILE_SIZE - 3, py: y + f * TILE_SIZE, vx: 22 + Math.random() * 20, vy: (Math.random() - 0.5) * 18 }
+      ];
+      for (const p of edgePoints) {
+        particles.push({
+          x: p.px,
+          y: p.py,
+          vx: p.vx,
+          vy: p.vy,
+          r: 2.5 + Math.random() * 3.5,
+          life: 0,
+          maxLife: 0.28 + Math.random() * 0.22
+        });
+      }
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.92;
+      p.vy *= 0.92;
+    }
+  }
+
+  function drawParticles() {
+    if (!particles.length) return;
+    ctx.save();
+    for (const p of particles) {
+      const alpha = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function createTile(row, col, type, step = 0) {
     const normalizedStep = ((step % 4) + 4) % 4;
     const initialAngle = normalizedStep * (Math.PI / 2);
@@ -66,6 +129,9 @@
       step: normalizedStep,
       visualAngle: initialAngle,
       targetAngle: initialAngle,
+      animStartAngle: initialAngle,
+      animElapsed: 0,
+      scale: 1,
       isSpinning: false
     };
   }
@@ -74,7 +140,9 @@
     if (!tile || tile.type === TileType.LOCKED || tile.isSpinning) return false;
     tile.step = (tile.step + dir + 4) % 4;
     tile.doorways = computeDoorways(tile.type, tile.step);
+    tile.animStartAngle = tile.visualAngle;
     tile.targetAngle += dir * (Math.PI / 2);
+    tile.animElapsed = 0;
     tile.isSpinning = true;
     return true;
   }
@@ -429,6 +497,7 @@
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(tile.visualAngle);
+    ctx.scale(tile.scale || 1, tile.scale || 1);
     ctx.translate(-cx, -cy);
 
     // 1. Dark stone room wall base
@@ -566,6 +635,8 @@
 
     ctx.restore();
 
+    drawParticles();
+
     // State overlays
     if (state === GameState.MENU) {
       drawOverlay("ROTATING ROOMS", "Press Enter or Space to start", "#38bdf8");
@@ -615,18 +686,26 @@
     currentAngle += diff * Math.min(1, dt * 12);
     if (Math.abs(diff) < 0.001) currentAngle = targetAngle;
 
+    // Smooth 180ms cubic ease-out rotation with 1.06 scale bounce
     for (let r = 0; r < tileGrid.length; r++) {
       for (let c = 0; c < tileGrid[r].length; c++) {
         const tile = tileGrid[r][c];
         if (!tile.isSpinning) continue;
-        const tileDiff = tile.targetAngle - tile.visualAngle;
-        tile.visualAngle += tileDiff * Math.min(1, dt * 14);
-        if (Math.abs(tileDiff) < 0.002) {
+        tile.animElapsed += dt;
+        const t = Math.min(1, tile.animElapsed / ROTATE_DURATION);
+        const eased = easeOutCubic(t);
+        tile.visualAngle = tile.animStartAngle + (tile.targetAngle - tile.animStartAngle) * eased;
+        tile.scale = 1 + 0.06 * Math.sin(t * Math.PI);
+        if (t >= 1) {
           tile.visualAngle = tile.targetAngle;
+          tile.scale = 1;
           tile.isSpinning = false;
+          spawnGoldenDust(tile);
         }
       }
     }
+
+    updateParticles(dt);
   }
 
   function loop(now) {
