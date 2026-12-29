@@ -100,6 +100,120 @@
   let energyResult = { visited: new Set(), reachedExit: false, pathEdges: [] };
   let energyPulseTime = 0;
 
+  // Crimson sentinel drones patrolling lanes via loop
+  let drones = [];
+  let occupiedTileKeys = new Set();
+
+  function aabbOverlaps(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function spawnSentinelDrone(waypoints, speed = 120, size = 38) {
+    if (!waypoints.length) return;
+    const start = waypoints[0];
+    drones.push({
+      x: start.x,
+      y: start.y,
+      w: size,
+      h: size,
+      waypoints,
+      waypointIndex: 1 % waypoints.length,
+      speed
+    });
+  }
+
+  function computeOccupiedTiles() {
+    const occupied = new Set();
+    const gridSize = tileGrid.length;
+    if (!gridSize || !drones.length) return occupied;
+    const cellSize = CANVAS_SIZE / gridSize;
+
+    for (let r = 0; r < gridSize; r++) {
+      for (let c = 0; c < tileGrid[r].length; c++) {
+        const tileBox = {
+          x: c * cellSize + 6,
+          y: r * cellSize + 6,
+          w: cellSize - 12,
+          h: cellSize - 12
+        };
+        for (const d of drones) {
+          const droneBox = { x: d.x - d.w / 2, y: d.y - d.h / 2, w: d.w, h: d.h };
+          if (aabbOverlaps(droneBox, tileBox)) {
+            occupied.add(`${r},${c}`);
+            break;
+          }
+        }
+      }
+    }
+    return occupied;
+  }
+
+  function setsEqual(a, b) {
+    if (a.size !== b.size) return false;
+    for (const v of a) if (!b.has(v)) return false;
+    return true;
+  }
+
+  function updateDrones(dt) {
+    if (!drones.length || state !== GameState.PLAYING) return;
+
+    for (const d of drones) {
+      const target = d.waypoints[d.waypointIndex];
+      const dx = target.x - d.x;
+      const dy = target.y - d.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= d.speed * dt + 1) {
+        d.x = target.x;
+        d.y = target.y;
+        d.waypointIndex = (d.waypointIndex + 1) % d.waypoints.length;
+      } else {
+        d.x += (dx / dist) * d.speed * dt;
+        d.y += (dy / dist) * d.speed * dt;
+      }
+    }
+
+    const nextOccupied = computeOccupiedTiles();
+    if (!setsEqual(nextOccupied, occupiedTileKeys)) {
+      occupiedTileKeys = nextOccupied;
+      findConnectedPathBFS();
+    }
+  }
+
+  function drawDrones() {
+    if (!drones.length) return;
+    const pulse = 0.5 + 0.5 * Math.sin(energyPulseTime * 8);
+
+    ctx.save();
+    for (const d of drones) {
+      // Pulsing crimson warning ring
+      const ringR = d.w * (0.85 + pulse * 0.35);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(239, 68, 68, ${(0.35 + pulse * 0.5).toFixed(3)})`;
+      ctx.shadowColor = "rgba(239, 68, 68, 0.9)";
+      ctx.shadowBlur = 12 + pulse * 10;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Drone body (crimson sentinel diamond/hex)
+      ctx.fillStyle = "#dc2626";
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.w * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing sensor eye
+      ctx.fillStyle = "#fef2f2";
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.w * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function findConnectedPathBFS() {
     const visited = new Set();
     const pathEdges = [];
@@ -120,8 +234,14 @@
       return energyResult;
     }
 
+    const startKey = `${startTile.row},${startTile.col}`;
+    if (occupiedTileKeys.has(startKey)) {
+      energyResult = { visited, reachedExit: false, pathEdges };
+      return energyResult;
+    }
+
     const queue = [startTile];
-    visited.add(`${startTile.row},${startTile.col}`);
+    visited.add(startKey);
     let reachedExit = false;
 
     while (queue.length > 0) {
@@ -134,12 +254,13 @@
         if (!curr.doorways[d.key]) continue;
         const nr = curr.row + d.dr;
         const nc = curr.col + d.dc;
+        const nKey = `${nr},${nc}`;
+        if (occupiedTileKeys.has(nKey)) continue; // Sentinel drone seals occupied doorways and breaks BFS
         const neighbor = tileGrid[nr]?.[nc];
         if (!neighbor || !neighbor.doorways[d.opp]) continue;
 
         pathEdges.push({ from: curr, to: neighbor });
 
-        const nKey = `${nr},${nc}`;
         if (!visited.has(nKey)) {
           visited.add(nKey);
           queue.push(neighbor);
@@ -888,6 +1009,7 @@
     ctx.restore();
 
     drawEnergyFlow();
+    drawDrones();
     drawParticles();
     drawGuidanceOverlay();
 
@@ -961,6 +1083,7 @@
     }
 
     energyPulseTime += dt;
+    updateDrones(dt);
     updateParticles(dt);
   }
 
