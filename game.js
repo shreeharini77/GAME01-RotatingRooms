@@ -57,20 +57,26 @@
 
   function createTile(row, col, type, step = 0) {
     const normalizedStep = ((step % 4) + 4) % 4;
+    const initialAngle = normalizedStep * (Math.PI / 2);
     return {
       row,
       col,
       type,
       doorways: computeDoorways(type, normalizedStep),
       step: normalizedStep,
-      visualAngle: normalizedStep * (Math.PI / 2)
+      visualAngle: initialAngle,
+      targetAngle: initialAngle,
+      isSpinning: false
     };
   }
 
   function rotateTile(tile, dir = 1) {
-    if (!tile || tile.type === TileType.LOCKED) return;
+    if (!tile || tile.type === TileType.LOCKED || tile.isSpinning) return false;
     tile.step = (tile.step + dir + 4) % 4;
     tile.doorways = computeDoorways(tile.type, tile.step);
+    tile.targetAngle += dir * (Math.PI / 2);
+    tile.isSpinning = true;
+    return true;
   }
 
   const canvas = document.getElementById("game-canvas");
@@ -162,6 +168,7 @@
       grid.push(row);
     }
     totalStars = stars.length;
+    buildTileGrid();
     setState(nextState);
   }
 
@@ -227,6 +234,73 @@
     updateHud();
   }
 
+  function getTileAtCanvasPos(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_SIZE / rect.width;
+    const scaleY = CANVAS_SIZE / rect.height;
+    const x = (clientX - rect.left) * scaleX;
+    const y = (clientY - rect.top) * scaleY;
+    const col = Math.floor(x / TILE_SIZE);
+    const row = Math.floor(y / TILE_SIZE);
+    if (row < 0 || col < 0 || row >= GRID_SIZE || col >= GRID_SIZE) return null;
+    return tileGrid[row]?.[col] || null;
+  }
+
+  function handlePointerRotate(e, dir) {
+    if (state !== GameState.PLAYING) return;
+    const tile = getTileAtCanvasPos(e.clientX, e.clientY);
+    if (!tile) return;
+    selectedRow = tile.row;
+    selectedCol = tile.col;
+    if (rotateTile(tile, dir)) {
+      rotations += 1;
+      updateHud();
+    }
+  }
+
+  canvas.addEventListener("click", (e) => {
+    handlePointerRotate(e, 1); // Left-click: 90 deg clockwise
+  });
+
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    handlePointerRotate(e, -1); // Right-click: 90 deg counter-clockwise
+  });
+
+  function moveCursor(dCol, dRow) {
+    if (state !== GameState.PLAYING) return;
+    selectedCol = Math.max(0, Math.min(GRID_SIZE - 1, selectedCol + dCol));
+    selectedRow = Math.max(0, Math.min(GRID_SIZE - 1, selectedRow + dRow));
+  }
+
+  function rotateSelectedTile(dir = 1) {
+    if (state !== GameState.PLAYING) return;
+    const tile = tileGrid[selectedRow]?.[selectedCol];
+    if (rotateTile(tile, dir)) {
+      rotations += 1;
+      updateHud();
+    }
+  }
+
+  let tileGrid = [];
+  let selectedRow = 0;
+  let selectedCol = 0;
+
+  function buildTileGrid() {
+    tileGrid = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+      const row = [];
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const isWall = grid[r]?.[c] === 1;
+        const type = isWall ? TileType.LOCKED : TileType.CORNER;
+        row.push(createTile(r, c, type, 0));
+      }
+      tileGrid.push(row);
+    }
+    selectedRow = player.y;
+    selectedCol = player.x;
+  }
+
   function handleKeyDown(e) {
     const key = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
@@ -256,10 +330,20 @@
     if (key === "q") rotateRoom(-1);
     else if (key === "e") rotateRoom(1);
     else if (key === "r") loadLevel(levelIndex, GameState.PLAYING);
-    else if (key === "arrowup" || key === "w") tryMove(0, -1);
-    else if (key === "arrowdown" || key === "s") tryMove(0, 1);
-    else if (key === "arrowleft" || key === "a") tryMove(-1, 0);
-    else if (key === "arrowright" || key === "d") tryMove(1, 0);
+    else if (key === " " || key === "enter") rotateSelectedTile(1);
+    else if (key === "arrowup" || key === "w") {
+      moveCursor(0, -1);
+      tryMove(0, -1);
+    } else if (key === "arrowdown" || key === "s") {
+      moveCursor(0, 1);
+      tryMove(0, 1);
+    } else if (key === "arrowleft" || key === "a") {
+      moveCursor(-1, 0);
+      tryMove(-1, 0);
+    } else if (key === "arrowright" || key === "d") {
+      moveCursor(1, 0);
+      tryMove(1, 0);
+    }
   }
 
   btnRotLeft.addEventListener("click", () => rotateRoom(-1));
@@ -526,10 +610,23 @@
       }
     }
 
-    // Smooth angle interpolation
+    // Smooth angle interpolation for room and individual tiles
     const diff = targetAngle - currentAngle;
     currentAngle += diff * Math.min(1, dt * 12);
     if (Math.abs(diff) < 0.001) currentAngle = targetAngle;
+
+    for (let r = 0; r < tileGrid.length; r++) {
+      for (let c = 0; c < tileGrid[r].length; c++) {
+        const tile = tileGrid[r][c];
+        if (!tile.isSpinning) continue;
+        const tileDiff = tile.targetAngle - tile.visualAngle;
+        tile.visualAngle += tileDiff * Math.min(1, dt * 14);
+        if (Math.abs(tileDiff) < 0.002) {
+          tile.visualAngle = tile.targetAngle;
+          tile.isSpinning = false;
+        }
+      }
+    }
   }
 
   function loop(now) {
