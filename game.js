@@ -602,6 +602,89 @@
     updateHud();
   }
 
+  // Level 03: 5x4 grid, 90s timer, two locked anchor rooms, two synchronized sentinel drones on separate lanes
+  const LEVEL_03 = {
+    name: "Level 03 — Dual Lanes",
+    rows: 5,
+    cols: 4,
+    timeLimit: 90,
+    tiles: [
+      [
+        { type: TileType.CORNER, step: 1 },
+        { type: TileType.STRAIGHT, step: 0 },
+        { type: TileType.T_JUNCTION, step: 2 },
+        { type: TileType.LOCKED, step: 0 }      // Locked anchor room 1
+      ],
+      [
+        { type: TileType.ENTRANCE, step: 0 },
+        { type: TileType.CROSS, step: 0 },
+        { type: TileType.CORNER, step: 2 },
+        { type: TileType.STRAIGHT, step: 1 }
+      ],
+      [
+        { type: TileType.STRAIGHT, step: 1 },
+        { type: TileType.T_JUNCTION, step: 1 },
+        { type: TileType.CROSS, step: 0 },
+        { type: TileType.CORNER, step: 0 }
+      ],
+      [
+        { type: TileType.LOCKED, step: 0 },     // Locked anchor room 2
+        { type: TileType.CORNER, step: 0 },
+        { type: TileType.STRAIGHT, step: 0 },
+        { type: TileType.EXIT, step: 0 }
+      ],
+      [
+        { type: TileType.CORNER, step: 3 },
+        { type: TileType.STRAIGHT, step: 1 },
+        { type: TileType.T_JUNCTION, step: 0 },
+        { type: TileType.CORNER, step: 2 }
+      ]
+    ]
+  };
+
+  function loadLevel03() {
+    tileGrid = [];
+    drones = [];
+    occupiedTileKeys = new Set();
+    for (let r = 0; r < LEVEL_03.rows; r++) {
+      const row = [];
+      for (let c = 0; c < LEVEL_03.cols; c++) {
+        const spec = LEVEL_03.tiles[r][c];
+        row.push(createTile(r, c, spec.type, spec.step));
+      }
+      tileGrid.push(row);
+    }
+
+    // Two synchronized sentinel drones patrolling separate vertical lanes in opposite phase
+    const cellW = CANVAS_SIZE / LEVEL_03.cols;
+    const cellH = CANVAS_SIZE / LEVEL_03.rows;
+    spawnSentinelDrone(
+      [
+        { x: cellW * 1.5, y: cellH * 0.5 },
+        { x: cellW * 1.5, y: cellH * 4.5 }
+      ],
+      105,
+      38
+    );
+    spawnSentinelDrone(
+      [
+        { x: cellW * 2.5, y: cellH * 4.5 },
+        { x: cellW * 2.5, y: cellH * 0.5 }
+      ],
+      105,
+      38
+    );
+
+    selectedRow = 1;
+    selectedCol = 1;
+    rotations = 0;
+    elapsedSeconds = 0;
+    remainingSeconds = LEVEL_03.timeLimit;
+    occupiedTileKeys = computeOccupiedTiles();
+    findConnectedPathBFS();
+    updateHud();
+  }
+
   const LEVELS = [
     [
       "#########",
