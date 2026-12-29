@@ -1816,6 +1816,19 @@
         ctx.translate(nx, mapY + stoneBob);
         ctx.scale(pop, pop);
 
+        // 2D stepping stone shadow underneath
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(0, 44, 34, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2D stone rim
+        ctx.fillStyle = "#047857";
+        ctx.beginPath();
+        ctx.arc(0, 6, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2D stone top surface
         ctx.fillStyle = "#10b981";
         ctx.strokeStyle = "#6ee7b7";
         ctx.lineWidth = 4;
