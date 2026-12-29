@@ -1383,18 +1383,49 @@
     ctx.scale(tile.scale || 1, tile.scale || 1);
     ctx.translate(-cx, -cy);
 
+    // Lift shadow & subtle glow while the room is spinning
+    if (tile.isSpinning) {
+      ctx.save();
+      ctx.shadowColor = "rgba(56, 189, 248, 0.55)";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = "#1a2232";
+      ctx.fillRect(x + pad, y + pad, inner, inner);
+      ctx.restore();
+    }
+
     // 1. Dark stone room wall base
     const stoneGrad = ctx.createLinearGradient(x, y, x + size, y + size);
-    stoneGrad.addColorStop(0, "#242c3d");
-    stoneGrad.addColorStop(0.5, "#1a2232");
-    stoneGrad.addColorStop(1, "#121826");
+    if (tile.type === TileType.ENTRANCE) {
+      stoneGrad.addColorStop(0, "#0c4a6e");
+      stoneGrad.addColorStop(0.5, "#15324b");
+      stoneGrad.addColorStop(1, "#0b1e2e");
+    } else if (tile.type === TileType.EXIT) {
+      stoneGrad.addColorStop(0, "#064e3b");
+      stoneGrad.addColorStop(0.5, "#0d352c");
+      stoneGrad.addColorStop(1, "#081f1a");
+    } else {
+      stoneGrad.addColorStop(0, "#242c3d");
+      stoneGrad.addColorStop(0.5, "#1a2232");
+      stoneGrad.addColorStop(1, "#121826");
+    }
     ctx.fillStyle = stoneGrad;
     ctx.fillRect(x + pad, y + pad, inner, inner);
 
-    // Outer bevel stroke
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + pad + 1, y + pad + 1, inner - 2, inner - 2);
+    // Outer bevel stroke (pulsing for ENTRANCE and EXIT)
+    if (tile.type === TileType.ENTRANCE || tile.type === TileType.EXIT) {
+      const p = 0.5 + 0.5 * Math.sin(energyPulseTime * 4.5);
+      const isEnt = tile.type === TileType.ENTRANCE;
+      ctx.strokeStyle = isEnt ? "#38bdf8" : "#34d399";
+      ctx.shadowColor = isEnt ? "rgba(56, 189, 248, 0.9)" : "rgba(52, 211, 153, 0.9)";
+      ctx.shadowBlur = 8 + p * 12;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + pad + 1.5, y + pad + 1.5, inner - 3, inner - 3);
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.strokeStyle = tile.isSpinning ? "#7dd3fc" : "#334155";
+      ctx.lineWidth = tile.isSpinning ? 2.5 : 2;
+      ctx.strokeRect(x + pad + 1, y + pad + 1, inner - 2, inner - 2);
+    }
 
     // 2. Warm recessed corridors for open doorways (from base doorways before visual rotation)
     const base = BASE_DOORWAYS[tile.type] || BASE_DOORWAYS[TileType.LOCKED];
@@ -1450,6 +1481,43 @@
     // 5. Metallic lock icon on non-rotatable (LOCKED) tiles (kept upright)
     if (tile.type === TileType.LOCKED) {
       drawLockIcon(cx, cy, size);
+    }
+
+    // 6. Crisp upright ENTRANCE / EXIT labels so start and goal are unmistakable
+    if (tile.type === TileType.ENTRANCE || tile.type === TileType.EXIT) {
+      const isEntrance = tile.type === TileType.ENTRANCE;
+      const label = isEntrance ? "ENTRANCE" : "EXIT";
+      const badgeColor = isEntrance ? "#0284c7" : "#059669";
+      const borderColor = isEntrance ? "#7dd3fc" : "#6ee7b7";
+      const badgeW = Math.min(size * 0.72, isEntrance ? 128 : 90);
+      const badgeH = Math.max(24, size * 0.14);
+      const badgeX = cx - badgeW / 2;
+      const badgeY = y + size - pad - badgeH - 8;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
+      else ctx.rect(badgeX, badgeY, badgeW, badgeH);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = borderColor;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${Math.max(11, Math.round(size * 0.068))}px system-ui, -apple-system, sans-serif`;
+      ctx.fillText(label, cx, badgeY + badgeH / 2);
+
+      // Subtle glowing center badge dot
+      ctx.fillStyle = badgeColor;
+      ctx.shadowColor = borderColor;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(8, size * 0.065), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
