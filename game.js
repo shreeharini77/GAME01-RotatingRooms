@@ -515,6 +515,8 @@
 
   function loadLevel01() {
     tileGrid = [];
+    drones = [];
+    occupiedTileKeys = new Set();
     for (let r = 0; r < LEVEL_01.size; r++) {
       const row = [];
       for (let c = 0; c < LEVEL_01.size; c++) {
@@ -528,6 +530,74 @@
     rotations = 0;
     elapsedSeconds = 0;
     remainingSeconds = Infinity;
+    findConnectedPathBFS();
+    updateHud();
+  }
+
+  // Level 02: 4x4 grid with fair 75s timer and one steady sentinel drone patrolling the center lane
+  const LEVEL_02 = {
+    name: "Level 02 — Center Lane",
+    size: 4,
+    timeLimit: 75,
+    tiles: [
+      [
+        { type: TileType.CORNER, step: 1 },
+        { type: TileType.STRAIGHT, step: 0 },
+        { type: TileType.CORNER, step: 2 },
+        { type: TileType.LOCKED, step: 0 }
+      ],
+      [
+        { type: TileType.ENTRANCE, step: 0 },
+        { type: TileType.T_JUNCTION, step: 2 },
+        { type: TileType.CROSS, step: 0 },
+        { type: TileType.CORNER, step: 1 }
+      ],
+      [
+        { type: TileType.CORNER, step: 0 },
+        { type: TileType.STRAIGHT, step: 1 },
+        { type: TileType.T_JUNCTION, step: 0 },
+        { type: TileType.EXIT, step: 0 }
+      ],
+      [
+        { type: TileType.LOCKED, step: 0 },
+        { type: TileType.CORNER, step: 3 },
+        { type: TileType.STRAIGHT, step: 0 },
+        { type: TileType.CORNER, step: 2 }
+      ]
+    ]
+  };
+
+  function loadLevel02() {
+    tileGrid = [];
+    drones = [];
+    occupiedTileKeys = new Set();
+    for (let r = 0; r < LEVEL_02.size; r++) {
+      const row = [];
+      for (let c = 0; c < LEVEL_02.size; c++) {
+        const spec = LEVEL_02.tiles[r][c];
+        row.push(createTile(r, c, spec.type, spec.step));
+      }
+      tileGrid.push(row);
+    }
+
+    // One steady sentinel drone patrolling the center lane vertically
+    const cell = CANVAS_SIZE / LEVEL_02.size;
+    const centerColX = cell * 1.5;
+    spawnSentinelDrone(
+      [
+        { x: centerColX, y: cell * 0.5 },
+        { x: centerColX, y: cell * 3.5 }
+      ],
+      95,
+      40
+    );
+
+    selectedRow = 1;
+    selectedCol = 1;
+    rotations = 0;
+    elapsedSeconds = 0;
+    remainingSeconds = LEVEL_02.timeLimit;
+    occupiedTileKeys = computeOccupiedTiles();
     findConnectedPathBFS();
     updateHud();
   }
