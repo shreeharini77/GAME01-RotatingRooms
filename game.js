@@ -262,6 +262,49 @@
 
   // Legend:
   // '#' = wall, '.' = floor, 'P' = player, 'S' = star, 'G' = goal
+  // Level 01: 3x3 single-screen training grid (no timer, entrance left, exit right, solvable in 4 rotations CW)
+  const LEVEL_01 = {
+    name: "Level 01 — Training",
+    size: 3,
+    timeLimit: null, // No timer on training level
+    tiles: [
+      [
+        { type: TileType.CORNER, step: 2 },
+        { type: TileType.CORNER, step: 0 },     // Needs 1 CW -> step 1 (right+bottom)
+        { type: TileType.CORNER, step: 1 }      // Needs 1 CW -> step 2 (left+bottom)
+      ],
+      [
+        { type: TileType.ENTRANCE, step: 0 },   // Entrance on left, connects right
+        { type: TileType.CORNER, step: 1 },     // Needs 2 CW -> step 3 (top+left)
+        { type: TileType.EXIT, step: 0 }        // Exit on right, connects top
+      ],
+      [
+        { type: TileType.LOCKED, step: 0 },
+        { type: TileType.STRAIGHT, step: 1 },
+        { type: TileType.T_JUNCTION, step: 2 }
+      ]
+    ]
+  };
+
+  function loadLevel01() {
+    tileGrid = [];
+    for (let r = 0; r < LEVEL_01.size; r++) {
+      const row = [];
+      for (let c = 0; c < LEVEL_01.size; c++) {
+        const spec = LEVEL_01.tiles[r][c];
+        row.push(createTile(r, c, spec.type, spec.step));
+      }
+      tileGrid.push(row);
+    }
+    selectedRow = 1;
+    selectedCol = 1;
+    rotations = 0;
+    elapsedSeconds = 0;
+    remainingSeconds = Infinity;
+    findConnectedPathBFS();
+    updateHud();
+  }
+
   const LEVELS = [
     [
       "#########",
