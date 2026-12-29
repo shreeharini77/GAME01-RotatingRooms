@@ -643,6 +643,7 @@
   const btnRotLeft = document.getElementById("btn-rot-left");
   const btnRotRight = document.getElementById("btn-rot-right");
   const btnMute = document.getElementById("btn-mute");
+  const btnMenu = document.getElementById("btn-menu");
   const btnReset = document.getElementById("btn-reset");
 
   // Web Audio API synthesizer (zero external files)
@@ -1373,6 +1374,12 @@
 
   btnRotLeft.addEventListener("click", () => rotateRoom(-1));
   btnRotRight.addEventListener("click", () => rotateRoom(1));
+  if (btnMenu) {
+    btnMenu.addEventListener("click", () => {
+      orbState.active = false;
+      setState(GameState.MENU);
+    });
+  }
   btnReset.addEventListener("click", () => restartCurrentLevel());
   window.addEventListener("keydown", handleKeyDown);
 
