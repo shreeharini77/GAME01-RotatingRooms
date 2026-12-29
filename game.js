@@ -1768,45 +1768,52 @@
     ctx.lineTo(nodeXs[2], mapY);
     ctx.stroke();
 
-    // Segment 1 -> 2 (0.4s to 1.0s)
+    // Segment 1 -> 2 (0.4s to 1.0s) with animated stepping dots
     const seg1 = Math.max(0, Math.min(1, (t - 0.4) / 0.6));
     if (seg1 > 0) {
       ctx.strokeStyle = "#10b981";
+      ctx.setLineDash([10, 12]);
+      ctx.lineDashOffset = -t * 28;
       ctx.beginPath();
       ctx.moveTo(nodeXs[0], mapY);
       ctx.lineTo(nodeXs[0] + (nodeXs[1] - nodeXs[0]) * seg1, mapY);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
-    // Segment 2 -> 3 (1.2s to 1.8s)
+    // Segment 2 -> 3 (1.2s to 1.8s) with animated stepping dots
     const seg2 = Math.max(0, Math.min(1, (t - 1.2) / 0.6));
     if (seg2 > 0) {
       ctx.strokeStyle = "#10b981";
+      ctx.setLineDash([10, 12]);
+      ctx.lineDashOffset = -t * 28;
       ctx.beginPath();
       ctx.moveTo(nodeXs[1], mapY);
       ctx.lineTo(nodeXs[1] + (nodeXs[2] - nodeXs[1]) * seg2, mapY);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
-    // Stepping stone pop-in nodes (staggered at 0.0s, 0.9s, 1.7s)
+    // Stepping stone pop-in nodes (staggered at 0.0s, 0.9s, 1.7s) + gentle celebratory bob
     const nodeStarts = [0.0, 0.9, 1.7];
     for (let i = 0; i < 3; i++) {
       const nx = nodeXs[i];
       const p = Math.max(0, Math.min(1, (t - nodeStarts[i]) / 0.35));
       const pop = p === 0 ? 0 : p < 0.7 ? (p / 0.7) * 1.15 : 1.15 - ((p - 0.7) / 0.3) * 0.15;
+      const stoneBob = t >= 1.8 ? Math.sin((t - 1.8) * 5 + i * 1.2) * 5 : 0;
 
       // Base stone placeholder
       ctx.fillStyle = "#1e293b";
       ctx.strokeStyle = "#334155";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(nx, mapY, 42, 0, Math.PI * 2);
+      ctx.arc(nx, mapY + stoneBob, 42, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       if (pop > 0) {
         ctx.save();
-        ctx.translate(nx, mapY);
+        ctx.translate(nx, mapY + stoneBob);
         ctx.scale(pop, pop);
 
         ctx.fillStyle = "#10b981";
@@ -1867,19 +1874,26 @@
     ctx.translate(buddyX, buddyY);
     ctx.rotate(danceAngle);
     if (isDancing) {
-      // Cute waving little arms
-      const wave = Math.sin(t * 14) * 7;
-      ctx.strokeStyle = "#059669";
-      ctx.lineWidth = 4;
+      // Cute waving arms & dancing little legs
+      const wave = Math.sin(t * 14) * 10;
+      const kick = Math.sin(t * 14) * 6;
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 6;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(-16, 0);
-      ctx.lineTo(-27, -10 + wave);
-      ctx.moveTo(16, 0);
-      ctx.lineTo(27, -10 - wave);
+      // Arms
+      ctx.moveTo(-24, -2);
+      ctx.lineTo(-42, -16 + wave);
+      ctx.moveTo(24, -2);
+      ctx.lineTo(42, -16 - wave);
+      // Legs
+      ctx.moveTo(-10, 24);
+      ctx.lineTo(-14 + kick, 38);
+      ctx.moveTo(10, 24);
+      ctx.lineTo(14 - kick, 38);
       ctx.stroke();
     }
-    drawCuteElement(0, 0, 17, true);
+    drawCuteElement(0, 0, 28, true);
     ctx.restore();
 
     drawOverlayButton(CANVAS_SIZE / 2, CANVAS_SIZE / 2 + 165, 250, 58, "PLAY AGAIN", "#facc15");
