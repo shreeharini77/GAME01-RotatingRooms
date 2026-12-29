@@ -466,13 +466,18 @@
   }
 
   function rotateTile(tile, dir = 1) {
-    if (!tile || tile.type === TileType.LOCKED || tile.isSpinning) return false;
+    if (!tile || tile.isSpinning) return false;
+    if (tile.type === TileType.LOCKED) {
+      SoundFX.locked();
+      return false;
+    }
     tile.step = (tile.step + dir + 4) % 4;
     tile.doorways = computeDoorways(tile.type, tile.step);
     tile.animStartAngle = tile.visualAngle;
     tile.targetAngle += dir * (Math.PI / 2);
     tile.animElapsed = 0;
     tile.isSpinning = true;
+    SoundFX.rotate();
     return true;
   }
 
@@ -485,7 +490,78 @@
   const hudScore = document.getElementById("hud-score");
   const btnRotLeft = document.getElementById("btn-rot-left");
   const btnRotRight = document.getElementById("btn-rot-right");
+  const btnMute = document.getElementById("btn-mute");
   const btnReset = document.getElementById("btn-reset");
+
+  // Web Audio API synthesizer (zero external files)
+  const SoundFX = (() => {
+    let audioCtx = null;
+    let muted = false;
+
+    function ensureContext() {
+      if (muted) return null;
+      if (!audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        audioCtx = new AudioCtx();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = "sine", volume = 0.14, endFreq = null, delay = 0) {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    return {
+      isMuted: () => muted,
+      toggleMute: () => {
+        muted = !muted;
+        if (btnMute) btnMute.textContent = muted ? "🔇" : "🔊";
+        return muted;
+      },
+      rotate: () => playTone(260, 0.11, "triangle", 0.12, 420),
+      locked: () => {
+        playTone(110, 0.12, "sawtooth", 0.09, 85);
+        playTone(95, 0.1, "square", 0.05, 75, 0.06);
+      },
+      align: () => {
+        playTone(523.25, 0.16, "sine", 0.12, 659.25);
+        playTone(783.99, 0.22, "triangle", 0.09, null, 0.07);
+      },
+      warning: () => playTone(220, 0.14, "sawtooth", 0.07, 150),
+      victory: () => {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => playTone(n, 0.28, "triangle", 0.14, null, i * 0.1));
+      },
+      fail: () => {
+        playTone(300, 0.2, "sawtooth", 0.11, 220);
+        playTone(210, 0.35, "sawtooth", 0.11, 120, 0.18);
+      }
+    };
+  })();
+
+  if (btnMute) {
+    btnMute.addEventListener("click", () => SoundFX.toggleMute());
+  }
 
   // Legend:
   // '#' = wall, '.' = floor, 'P' = player, 'S' = star, 'G' = goal
@@ -834,6 +910,13 @@
   let orientation = 0; // 0, 1, 2, 3 (90 deg steps clockwise)
 
   function setState(nextState) {
+    if (state !== nextState) {
+      if (nextState === GameState.LEVEL_COMPLETE || nextState === GameState.VICTORY) {
+        SoundFX.victory();
+      } else if (nextState === GameState.GAME_OVER) {
+        SoundFX.fail();
+      }
+    }
     state = nextState;
     updateHud();
   }
@@ -1046,6 +1129,10 @@
       return;
     }
 
+    if (key === "m") {
+      SoundFX.toggleMute();
+      return;
+    }
     if (key === "q") rotateRoom(-1);
     else if (key === "e") rotateRoom(1);
     else if (key === "r") loadLevel(levelIndex, GameState.PLAYING);
