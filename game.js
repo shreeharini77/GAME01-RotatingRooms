@@ -1735,6 +1735,13 @@
     ctx.restore();
   }
 
+  function formatTime(secs) {
+    const s = Math.max(0, Math.round(secs));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return m > 0 ? `${m}m ${rem}s` : `${rem}s`;
+  }
+
   function drawVictoryMapOverlay() {
     ctx.save();
     ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
