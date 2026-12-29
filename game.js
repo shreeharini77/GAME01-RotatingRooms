@@ -286,6 +286,112 @@
     ]
   };
 
+  // Automated guidance steps for Level 01 (auto-advances as each tile reaches targetStep)
+  const LEVEL_01_GUIDANCE = [
+    {
+      row: 1,
+      col: 1,
+      targetStep: 3,
+      hint: "Step 1/3: Click the center room twice (CW) to turn the path upward."
+    },
+    {
+      row: 0,
+      col: 1,
+      targetStep: 1,
+      hint: "Step 2/3: Click the top-middle room (CW) to link it to the right."
+    },
+    {
+      row: 0,
+      col: 2,
+      targetStep: 2,
+      hint: "Step 3/3: Click the top-right room (CW) to connect down to the EXIT!"
+    }
+  ];
+
+  function getCurrentGuidanceStep() {
+    if (levelIndex !== 0 || state !== GameState.PLAYING) return null;
+    for (const step of LEVEL_01_GUIDANCE) {
+      const tile = tileGrid[step.row]?.[step.col];
+      if (tile && tile.step !== step.targetStep) {
+        return step;
+      }
+    }
+    return null;
+  }
+
+  function drawGuidanceOverlay() {
+    const step = getCurrentGuidanceStep();
+    if (!step) return;
+
+    const gridSize = tileGrid.length || 3;
+    const cellSize = CANVAS_SIZE / gridSize;
+    const cx = step.col * cellSize + cellSize / 2;
+    const cy = step.row * cellSize + cellSize / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(energyPulseTime * 6);
+
+    ctx.save();
+
+    // Pulsing golden ring around the next tile to click
+    const ringRadius = cellSize * (0.38 + pulse * 0.05);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${(0.55 + pulse * 0.45).toFixed(3)})`;
+    ctx.shadowColor = "rgba(250, 204, 21, 0.9)";
+    ctx.shadowBlur = 12 + pulse * 10;
+    ctx.lineWidth = Math.max(4, cellSize * 0.03);
+    ctx.stroke();
+
+    // Curved clockwise rotation arrow
+    const arrowR = cellSize * 0.24;
+    const startA = -Math.PI * 0.85;
+    const endA = Math.PI * 0.15;
+    ctx.beginPath();
+    ctx.arc(cx, cy, arrowR, startA, endA, false);
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = Math.max(4, cellSize * 0.032);
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Arrowhead at end of curved arc
+    const ax = cx + Math.cos(endA) * arrowR;
+    const ay = cy + Math.sin(endA) * arrowR;
+    const headLen = Math.max(10, cellSize * 0.08);
+    ctx.fillStyle = "#fde047";
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax - headLen * 0.9, ay - headLen * 0.55);
+    ctx.lineTo(ax + headLen * 0.25, ay - headLen * 0.95);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bottom hint banner
+    const bannerH = 56;
+    const bannerW = CANVAS_SIZE - 48;
+    const bannerX = 24;
+    const bannerY = CANVAS_SIZE - bannerH - 20;
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(bannerX, bannerY, bannerW, bannerH, 10);
+    } else {
+      ctx.rect(bannerX, bannerY, bannerW, bannerH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fef08a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+    ctx.fillText(step.hint, CANVAS_SIZE / 2, bannerY + bannerH / 2);
+
+    ctx.restore();
+  }
+
   function loadLevel01() {
     tileGrid = [];
     for (let r = 0; r < LEVEL_01.size; r++) {
@@ -783,6 +889,7 @@
 
     drawEnergyFlow();
     drawParticles();
+    drawGuidanceOverlay();
 
     // State overlays
     if (state === GameState.MENU) {
